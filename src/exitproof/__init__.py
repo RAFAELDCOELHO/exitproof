@@ -1,0 +1,328 @@
+"""exitproof: receipts for test runs, so "all tests pass" has to be true.
+
+The exit code is the authority. Counts parsed from the output are best effort.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+__version__ = "0.1.0"
+DIR = ".exitproof"
+MAX_BLOCKS = 3  # Stop-hook blocks per turn before letting the agent stop anyway.
+JUNK = {b"__pycache__", b".pytest_cache", b".mypy_cache", b".ruff_cache", b"node_modules", b".coverage"}
+
+# ---------------------------------------------------------------- repo state
+
+
+def _git(root: str, *args: str) -> bytes | None:
+    try:
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def find_root(cwd: str) -> str | None:
+    out = _git(cwd, "rev-parse", "--show-toplevel")
+    return out.decode().strip() if out else None
+
+
+def fingerprint(root: str) -> str | None:
+    """Hash of every tracked + untracked (non-ignored) file as it is on disk now."""
+    # ponytail: rehashes the whole tree each call; fine up to ~10k files,
+    # switch to git's stat cache (temp index + write-tree) if it gets slow.
+    out = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if out is None:
+        return None
+    h = hashlib.sha256()
+    for rel in sorted(set(out.split(b"\0")) - {b""}):
+        if JUNK.intersection(rel.split(b"/")):
+            continue  # runners write these during the run; they are not code
+        path = os.path.join(root, os.fsdecode(rel))
+        h.update(rel + b"\0")
+        try:
+            if os.path.islink(path):
+                h.update(os.readlink(path).encode())
+            else:
+                with open(path, "rb") as f:
+                    h.update(hashlib.sha256(f.read()).digest())
+        except OSError:
+            h.update(b"<missing>")
+    return h.hexdigest()[:16]
+
+
+def _store(root: str) -> Path:
+    d = Path(root) / DIR
+    if not d.exists():
+        d.mkdir(parents=True)
+        (d / ".gitignore").write_text("*\n")  # never committed, never part of the fingerprint
+    return d
+
+
+def load_runs(root: str) -> list[dict]:
+    f = Path(root) / DIR / "runs.jsonl"
+    if not f.exists():
+        return []
+    return [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
+
+
+# ---------------------------------------------------------------- output parsing
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+SUMMARY = re.compile(r"^=+ .* =+$|\bin \d+(?:\.\d+)?m?s\b|^\s*Tests:?\s")  # pytest, jest, vitest
+COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?)\b")
+CARGO = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored")
+GO = re.compile(r"^\s*--- (PASS|FAIL|SKIP):")
+RAN = re.compile(r"^Ran (\d+) tests? in ")
+UNITTEST = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
+
+
+def _zero() -> dict:
+    return {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
+
+
+class Counts:
+    """Feed output lines; result() gives test counts or None if no known summary was seen."""
+
+    def __init__(self) -> None:
+        self.cargo = self.go = self.generic = self.unittest = None
+        self.ran: int | None = None
+
+    def feed(self, line: str) -> None:
+        line = ANSI.sub("", line).rstrip()
+        m = CARGO.match(line)
+        if m:  # one summary per test binary: sum them
+            self.cargo = self.cargo or _zero()
+            for key, n in zip(("passed", "failed", "skipped"), m.groups()):
+                self.cargo[key] += int(n)
+            return
+        m = GO.match(line)
+        if m:  # go test -v
+            self.go = self.go or _zero()
+            self.go[{"PASS": "passed", "FAIL": "failed", "SKIP": "skipped"}[m[1]]] += 1
+            return
+        m = RAN.match(line)
+        if m:
+            self.ran = int(m[1])
+            return
+        m = UNITTEST.match(line)
+        if m and self.ran is not None:
+            kv = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", m[2] or "")}
+            c = {"failed": kv.get("failures", 0), "errors": kv.get("errors", 0), "skipped": kv.get("skipped", 0)}
+            other = kv.get("expected failures", 0) + kv.get("unexpected successes", 0)
+            self.unittest = {"passed": self.ran - sum(c.values()) - other, **c}
+            return
+        if SUMMARY.search(line):
+            found = COUNT.findall(line)
+            if found or "no tests ran" in line or " deselected" in line:  # last summary wins (jest/vitest print suites, then tests)
+                self.generic = _zero()
+                for n, word in found:
+                    self.generic["errors" if word.startswith("error") else word] += int(n)
+
+    def result(self) -> dict | None:
+        return self.cargo or self.generic or self.unittest or self.go
+
+
+def describe(c: dict | None) -> str:
+    if not c:
+        return "counts unknown"
+    return ", ".join(f"{n} {k}" for k, n in c.items() if n) or "0 tests"
+
+
+# ---------------------------------------------------------------- commands
+
+
+def run(argv: list[str], cwd: str) -> int:
+    if argv[:1] == ["--"]:
+        argv = argv[1:]
+    if not argv:
+        print("usage: exitproof run -- <command> [args...]", file=sys.stderr)
+        return 2
+    root = find_root(cwd) or cwd
+    shell = len(argv) == 1 and " " in argv[0]  # `exitproof run "make test"`
+    cmd = argv[0] if shell else shlex.join(argv)
+    counts, start = Counts(), time.time()
+    # ponytail: stderr is merged into stdout so lines stay ordered; tools that
+    # colorize only on a TTY will print plain text.
+    try:
+        proc = subprocess.Popen(argv[0] if shell else argv, shell=shell, cwd=cwd,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as e:
+        print(f"exitproof: cannot start `{cmd}`: {e}", file=sys.stderr)
+        code = 127
+    else:
+        try:
+            for raw in proc.stdout:
+                sys.stdout.buffer.write(raw)
+                sys.stdout.flush()
+                counts.feed(raw.decode("utf-8", "replace"))
+            code = proc.wait()
+        except KeyboardInterrupt:
+            proc.wait()
+            code = 130
+    rec = {"v": 1, "t": round(time.time(), 3), "cmd": cmd, "exit": code,
+           "secs": round(time.time() - start, 2), "tree": fingerprint(root), "counts": counts.result()}
+    with open(_store(root) / "runs.jsonl", "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    print(f"exitproof: exit {code} | {describe(rec['counts'])} | {rec['secs']}s | recorded", file=sys.stderr)
+    return code
+
+
+def evaluate(root: str, strict: bool = False, since: float = 0.0) -> tuple[list[str], list[str]]:
+    """Return (problems, warnings) for the latest run of every recorded command."""
+    latest: dict[str, dict] = {}
+    for r in load_runs(root):
+        if r["t"] >= since:
+            latest[r["cmd"]] = r
+    if not latest:
+        return ["no test run recorded" + (" since this session started" if since else "")], []
+    tree = fingerprint(root)
+    problems, warnings = [], []
+    for cmd, r in latest.items():
+        if r["exit"] != 0:
+            problems.append(f"`{cmd}` exited {r['exit']} ({describe(r['counts'])})")
+        elif tree is not None and r["tree"] != tree:
+            problems.append(f"`{cmd}` passed, but files changed after it ran (stale)")
+        c = r.get("counts")
+        if r["exit"] == 0 and c:
+            if c["skipped"]:
+                warnings.append(f"`{cmd}` is green with {c['skipped']} skipped")
+            if not (c["passed"] or c["failed"] or c["errors"]):
+                warnings.append(f"`{cmd}` is green but ran 0 tests")
+    if strict:
+        problems, warnings = problems + warnings, []
+    return problems, warnings
+
+
+def check(cwd: str, strict: bool) -> int:
+    root = find_root(cwd) or cwd
+    problems, warnings = evaluate(root, strict)
+    for line in problems:
+        print(f"FAIL {line}")
+    for line in warnings:
+        print(f"WARN {line}")
+    if not problems:
+        print("ok   every recorded command is green on the current files")
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------- Claude Code hooks
+
+
+def _session_file(root: str, sid: str) -> Path:
+    d = _store(root) / "sessions"
+    d.mkdir(exist_ok=True)
+    return d / (re.sub(r"[^\w-]", "_", sid) + ".json")
+
+
+def _runner() -> str:
+    """How the agent can invoke exitproof: the PATH command, or this module (plugin installs)."""
+    if shutil.which("exitproof"):
+        return "exitproof"
+    return f'PYTHONPATH="{Path(__file__).resolve().parent.parent}" {shlex.quote(sys.executable)} -m exitproof'
+
+
+def hook(event: str, data: dict, strict: bool) -> dict | None:
+    """Handle a Claude Code hook event. Returns the JSON to print, or None to allow silently."""
+    root = find_root(data.get("cwd") or os.getcwd())
+    if root is None:
+        return None
+    f = _session_file(root, str(data.get("session_id") or "default"))
+    if event == "session-start":
+        if not f.exists():  # resume/compact keep the original baseline
+            f.write_text(json.dumps({"t": time.time(), "tree": fingerprint(root), "blocks": 0}))
+        return None
+    if event != "stop" or not f.exists():
+        return None
+    state = json.loads(f.read_text())
+    if fingerprint(root) == state["tree"]:
+        return None  # nothing changed this session: nothing to prove
+    problems, warnings = evaluate(root, strict, since=state["t"])
+    if not data.get("stop_hook_active"):
+        state["blocks"] = 0  # a fresh turn
+    if not problems:
+        state["blocks"] = 0
+        f.write_text(json.dumps(state))
+        return {"systemMessage": "exitproof: " + "; ".join(warnings)} if warnings else None
+    if state["blocks"] >= MAX_BLOCKS:
+        return {"systemMessage": "exitproof: agent stopped with unproven changes: " + "; ".join(problems)}
+    state["blocks"] += 1
+    f.write_text(json.dumps(state))
+    reason = (
+        "exitproof: you changed files in this session, but no green test run covers the current files:\n"
+        + "".join(f"- {p}\n" for p in problems)
+        + f"Run the project's checks through exitproof (e.g. `{_runner()} run -- pytest -q`) and fix what fails. "
+        "If you cannot make them pass, say exactly what is failing instead of reporting success."
+    )
+    return {"decision": "block", "reason": reason}
+
+
+def install(cwd: str, user: bool, strict: bool) -> int:
+    base = Path.home() if user else Path(find_root(cwd) or cwd)
+    path = base / ".claude" / "settings.json"
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    hooks = settings.setdefault("hooks", {})
+    flag = " --strict" if strict else ""
+    exe = _runner()  # an absolute command when exitproof is not on PATH, so the hook never fails open
+    if exe != "exitproof":
+        print("note: `exitproof` is not on PATH; the hooks call this Python directly")
+    for event, cmd in (("SessionStart", f"{exe} hook session-start"), ("Stop", f"{exe} hook stop{flag}")):
+        entries = hooks.setdefault(event, [])
+        if any("exitproof hook" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
+            print(f"{event}: already installed")
+            continue
+        entries.append({"hooks": [{"type": "command", "command": cmd}]})
+        print(f"{event}: added `{cmd}`")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+    print(f"wrote {path}")
+    return 0
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="exitproof", description=__doc__.splitlines()[0])
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="command", required=True)
+    r = sub.add_parser("run", help="run a command and record its exit code against the current files")
+    r.add_argument("argv", nargs=argparse.REMAINDER)
+    c = sub.add_parser("check", help="exit 1 unless every recorded command is green on the current files")
+    c.add_argument("--strict", action="store_true", help="also fail on skipped tests or 0 tests ran")
+    sub.add_parser("clear", help="forget all recorded runs")
+    i = sub.add_parser("install", help="install the Claude Code hooks")
+    i.add_argument("agent", choices=["claude"])
+    i.add_argument("--user", action="store_true", help="~/.claude/settings.json instead of the repo's")
+    i.add_argument("--strict", action="store_true")
+    h = sub.add_parser("hook", help="hook entry point (reads the event JSON on stdin)")
+    h.add_argument("event", choices=["session-start", "stop"])
+    h.add_argument("--strict", action="store_true")
+    a = p.parse_args(argv)
+    cwd = os.getcwd()
+    if a.command == "run":
+        return run(a.argv, cwd)
+    if a.command == "check":
+        return check(cwd, a.strict)
+    if a.command == "clear":
+        (Path(find_root(cwd) or cwd) / DIR / "runs.jsonl").unlink(missing_ok=True)
+        return 0
+    if a.command == "install":
+        return install(cwd, a.user, a.strict)
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        data = {}
+    out = hook(a.event, data, a.strict)
+    if out:
+        print(json.dumps(out))
+    return 0

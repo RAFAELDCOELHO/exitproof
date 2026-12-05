@@ -1,0 +1,29 @@
+   Compiling cargo_red v0.1.0 (/home/user/proj)
+    Building [                             ] 0/3: cargo_red                                                                                                                                                                                                  Building [                             ] 0/3: cargo_red, cargo_red(test)                                                                                                                                                                                 Building [==================>          ] 2/3: cargo_red(test)                                                                                                                                                                                            Finished `test` profile [unoptimized + debuginfo] target(s) in 1.18s
+     Running unittests src/lib.rs (target/debug/deps/cargo_red-33780f3e7fc1b233)
+
+running 6 tests
+test tests::a ... ok
+test tests::e ... ignored
+test tests::f ... ignored
+test tests::c ... ok
+test tests::b ... ok
+test tests::d ... FAILED
+
+failures:
+
+---- tests::d stdout ----
+
+thread 'tests::d' (31720543) panicked at src/lib.rs:6:22:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::d
+
+test result: FAILED. 3 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

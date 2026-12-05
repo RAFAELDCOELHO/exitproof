@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0
+rootdir: /home/user/proj
+plugins: anyio-4.12.1, asyncio-1.2.0
+asyncio: mode=strict, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 6 items
+
+test_x.py ...Fss                                                         [100%]
+
+=================================== FAILURES ===================================
+___________________________________ T.test_d ___________________________________
+
+self = <test_x.T testMethod=test_d>
+
+>   def test_d(self): self.assertEqual(1, 2)
+E   AssertionError: 1 != 2
+
+test_x.py:6: AssertionError
+=========================== short test summary info ============================
+FAILED test_x.py::T::test_d - AssertionError: 1 != 2
+==================== 1 failed, 3 passed, 2 skipped in 0.03s ====================

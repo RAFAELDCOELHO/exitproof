@@ -1,0 +1,14 @@
+{
+  "name": "exitproof",
+  "description": "exitproof: test-run receipts for coding agents.",
+  "owner": {
+    "name": "RAFAELDCOELHO"
+  },
+  "plugins": [
+    {
+      "name": "exitproof",
+      "source": "./",
+      "description": "Blocks the agent from finishing while its file changes are not covered by a green test run on the current files."
+    }
+  ]
+}

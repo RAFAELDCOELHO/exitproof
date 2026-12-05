@@ -1,0 +1,6 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+Test Suites: 1 passed, 1 total
+Tests:       2 skipped, 3 passed, 5 total
+Snapshots:   0 total
+Time:        0.217 s
+Ran all test suites.

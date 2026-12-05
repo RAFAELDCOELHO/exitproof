@@ -1,0 +1,38 @@
+"""Counts() against real runner output.
+
+Fixtures in tests/fixtures/ are real stdout+stderr (merged, no TTY, as `exitproof run`
+sees it) captured from throwaway projects written with known counts. The expected
+values below come from those projects, not from the parser:
+  red   = 3 passing, 1 failing, 2 skipped/ignored tests
+  green = 3 passing, 2 skipped/ignored tests
+  empty = pytest with a test file that defines no tests
+Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run.
+go test was not captured (go is not installed on the capture machine).
+"""
+from pathlib import Path
+
+import pytest
+
+from exitproof import Counts
+
+FIX = Path(__file__).parent / "fixtures"
+RED = {"passed": 3, "failed": 1, "skipped": 2, "errors": 0}
+GREEN = {"passed": 3, "failed": 0, "skipped": 2, "errors": 0}
+ZERO = {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
+
+CASES = [(f"{r}_{c}", exp) for r in ("pytest", "unittest", "cargo", "jest", "vitest")
+         for c, exp in (("red", RED), ("green", GREEN))]
+CASES.append(("pytest_empty", ZERO))
+
+
+def parse(name: str):
+    c = Counts()
+    with open(FIX / f"{name}.txt", encoding="utf-8") as f:
+        for line in f:
+            c.feed(line)
+    return c.result()
+
+
+@pytest.mark.parametrize("name,expected", CASES)
+def test_real_runner_output(name, expected):
+    assert parse(name) == expected

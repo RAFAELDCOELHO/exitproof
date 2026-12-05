@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "exitproof"
+version = "0.1.0"
+description = "Receipts for test runs: your coding agent can't say 'all tests pass' unless they did, on the current files."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["testing", "claude-code", "codex", "ai-agents", "ci", "hooks"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/RAFAELDCOELHO/exitproof"
+Issues = "https://github.com/RAFAELDCOELHO/exitproof/issues"
+
+[project.scripts]
+exitproof = "exitproof:main"
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"

@@ -1,0 +1,10 @@
+test_a (test_x.T) ... ok
+test_b (test_x.T) ... ok
+test_c (test_x.T) ... ok
+test_e (test_x.T) ... skipped 's'
+test_f (test_x.T) ... skipped 's'
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.000s
+
+OK (skipped=2)

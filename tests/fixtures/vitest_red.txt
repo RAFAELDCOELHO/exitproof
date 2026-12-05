@@ -1,0 +1,34 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+
+ RUN  v5.1.2 /home/user/proj
+
+ ❯ x.test.mjs (6 tests | 1 failed | 2 skipped) 9ms
+   × d 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  x.test.mjs > d
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ x.test.mjs:4:29
+      2| const t = (n, f) => test(n, f);
+      3| test("a", () => {}); test("b", () => {}); test("c", () => {});
+      4| test("d", () => { expect(1).toBe(2); });
+       |                             ^
+      5| test.skip("e", () => {}); test.skip("f", () => {});
+      6|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed | 2 skipped (6)
+   Start at  15:26:41
+   Duration  171ms (transform 52%, import 24%, tests 17%, worker 7%)
+

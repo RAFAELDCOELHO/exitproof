@@ -1,0 +1,23 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+FAIL ./x.test.js
+  ● d
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | const t = (n, f) => test(n, f);
+      2 | test("a", () => {}); test("b", () => {}); test("c", () => {});
+    > 3 | test("d", () => { expect(1).toBe(2); });
+        |                             ^
+      4 | test.skip("e", () => {}); test.skip("f", () => {});
+      5 |
+
+      at Object.toBe (x.test.js:3:29)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 skipped, 3 passed, 6 total
+Snapshots:   0 total
+Time:        0.342 s
+Ran all test suites.

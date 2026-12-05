@@ -1,0 +1,20 @@
+{
+  "name": "exitproof",
+  "version": "0.1.0",
+  "description": "Blocks the agent from finishing while its file changes are not covered by a green test run on the current files.",
+  "repository": "https://github.com/RAFAELDCOELHO/exitproof",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "hooks",
+    "verification"
+  ],
+  "author": {
+    "name": "RAFAELDCOELHO",
+    "url": "https://github.com/RAFAELDCOELHO"
+  },
+  "network": {
+    "hosts": []
+  },
+  "icon": ".claude-plugin/icon.png"
+}

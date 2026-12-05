@@ -1,0 +1,10 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+
+ RUN  v5.1.2 /home/user/proj
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed | 2 skipped (5)
+   Start at  15:26:43
+   Duration  107ms (transform 60%, import 25%, worker 8%, tests 6%)
+

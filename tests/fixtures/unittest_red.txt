@@ -1,0 +1,19 @@
+test_a (test_x.T) ... ok
+test_b (test_x.T) ... ok
+test_c (test_x.T) ... ok
+test_d (test_x.T) ... FAIL
+test_e (test_x.T) ... skipped 's'
+test_f (test_x.T) ... skipped 's'
+
+======================================================================
+FAIL: test_d (test_x.T)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/proj/test_x.py", line 6, in test_d
+    def test_d(self): self.assertEqual(1, 2)
+AssertionError: 1 != 2
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.000s
+
+FAILED (failures=1, skipped=2)
