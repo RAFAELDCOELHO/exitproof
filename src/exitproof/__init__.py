@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 DIR = ".exitproof"
 MAX_BLOCKS = 3  # Stop-hook blocks per turn before letting the agent stop anyway.
 JUNK = {b"__pycache__", b".pytest_cache", b".mypy_cache", b".ruff_cache", b"node_modules", b".coverage"}
@@ -216,7 +216,7 @@ def check(cwd: str, strict: bool) -> int:
     return 1 if problems else 0
 
 
-# ---------------------------------------------------------------- Claude Code hooks
+# ---------------------------------------------------------------- agent hooks (Claude Code, Codex CLI)
 
 
 def _session_file(root: str, sid: str) -> Path:
@@ -234,7 +234,7 @@ def _runner() -> str:
 
 
 def hook(event: str, data: dict, strict: bool) -> dict | None:
-    """Handle a Claude Code hook event. Returns the JSON to print, or None to allow silently."""
+    """Handle a Claude Code or Codex CLI hook event. Returns the JSON to print, or None to allow silently."""
     root = find_root(data.get("cwd") or os.getcwd())
     if root is None:
         return None
@@ -268,9 +268,10 @@ def hook(event: str, data: dict, strict: bool) -> dict | None:
     return {"decision": "block", "reason": reason}
 
 
-def install(cwd: str, user: bool, strict: bool) -> int:
+def install(cwd: str, agent: str, user: bool, strict: bool) -> int:
     base = Path.home() if user else Path(find_root(cwd) or cwd)
-    path = base / ".claude" / "settings.json"
+    # Codex reads the same {"hooks": {Event: [{"hooks": [...]}]}} shape from .codex/hooks.json
+    path = base / ".claude" / "settings.json" if agent == "claude" else base / ".codex" / "hooks.json"
     settings = json.loads(path.read_text()) if path.exists() else {}
     hooks = settings.setdefault("hooks", {})
     flag = " --strict" if strict else ""
@@ -303,9 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check", help="exit 1 unless every recorded command is green on the current files")
     c.add_argument("--strict", action="store_true", help="also fail on skipped tests or 0 tests ran")
     sub.add_parser("clear", help="forget all recorded runs")
-    i = sub.add_parser("install", help="install the Claude Code hooks")
-    i.add_argument("agent", choices=["claude"])
-    i.add_argument("--user", action="store_true", help="~/.claude/settings.json instead of the repo's")
+    i = sub.add_parser("install", help="install the Claude Code or Codex CLI hooks")
+    i.add_argument("agent", choices=["claude", "codex"])
+    i.add_argument("--user", action="store_true", help="write to ~ instead of the repo")
     i.add_argument("--strict", action="store_true")
     h = sub.add_parser("hook", help="hook entry point (reads the event JSON on stdin)")
     h.add_argument("event", choices=["session-start", "stop"])
@@ -320,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         (Path(find_root(cwd) or cwd) / DIR / "runs.jsonl").unlink(missing_ok=True)
         return 0
     if a.command == "install":
-        return install(cwd, a.user, a.strict)
+        return install(cwd, a.agent, a.user, a.strict)
     try:
         data = json.loads(sys.stdin.read() or "{}")
     except ValueError:

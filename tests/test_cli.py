@@ -115,6 +115,31 @@ def test_install_merges_and_is_idempotent(repo):
     assert r.returncode == 0 and (repo / ".exitproof" / "sessions" / "i.json").exists()
 
 
+def test_install_codex_writes_codex_hooks_json(repo):
+    assert ep(repo, "install", "codex").returncode == 0
+    assert ep(repo, "install", "codex").returncode == 0
+    s = json.loads((repo / ".codex" / "hooks.json").read_text())
+    assert not (repo / ".claude").exists()
+    [stop] = [h["command"] for e in s["hooks"]["Stop"] for h in e["hooks"]]
+    [start] = [h["command"] for e in s["hooks"]["SessionStart"] for h in e["hooks"]]
+    # stdin fields as documented for Codex hooks (session_id, cwd, turn_id, stop_hook_active, ...)
+    base = {"session_id": "cx", "cwd": str(repo), "transcript_path": None, "model": "m",
+            "permission_mode": "default"}
+
+    def fire(cmd, **extra):
+        return subprocess.run(cmd, shell=True, input=json.dumps({**base, **extra}),
+                              capture_output=True, text=True, cwd=repo, check=False)
+
+    assert fire(start, hook_event_name="SessionStart", source="startup").returncode == 0
+    (repo / "app.py").write_text("x = 2\n")
+    ev = dict(hook_event_name="Stop", turn_id="t1", stop_hook_active=False, last_assistant_message="done")
+    r = fire(stop, **ev)
+    assert r.returncode == 0 and json.loads(r.stdout)["decision"] == "block"
+    ep(repo, *say("1 passed in 0.01s"))
+    r = fire(stop, **{**ev, "stop_hook_active": True})
+    assert r.returncode == 0 and r.stdout == ""
+
+
 def test_runner_caches_do_not_make_runs_stale(repo):
     ep(repo, *say("1 passed in 0.01s"))
     (repo / "__pycache__").mkdir()

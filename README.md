@@ -23,7 +23,7 @@ Pure Python standard library, Python 3.9+, no dependencies.
 ```sh
 uv tool install exitproof        # or: pipx install exitproof
 cd your-repo
-exitproof install claude         # add the Claude Code hooks to .claude/settings.json
+exitproof install claude         # add the Claude Code hooks (or: exitproof install codex)
 exitproof run -- pytest -q       # run your tests through exitproof
 exitproof check                  # exit 0 only if every recorded command is green on the current files
 ```
@@ -33,6 +33,8 @@ Or install the hooks as a Claude Code plugin (no PATH setup; needs `python3`):
 ```
 /plugin install exitproof --marketplace RAFAELDCOELHO/exitproof
 ```
+
+From a shell: `claude plugin install exitproof --marketplace RAFAELDCOELHO/exitproof`.
 
 Any command works, not just pytest: `exitproof run -- npm test`, `exitproof run -- cargo test`, `exitproof run "make test && make lint"`.
 
@@ -108,13 +110,25 @@ What the hooks do:
 
    - After 3 blocks in one turn it lets the agent stop, so it can never loop forever. You get a visible message instead: `exitproof: agent stopped with unproven changes: ...`.
 
-The block message tells the agent how to call exitproof: `exitproof` if it is on `PATH` (installed with `uv tool` or `pipx`), otherwise the full `python -m exitproof` command from the plugin's own copy.
+The block message tells the agent how to call exitproof: `exitproof` if it is on `PATH` (installed with `uv tool` or `pipx`), otherwise the full command for the plugin's own copy (`"<python>" "<plugin>/src/exitproof/__main__.py" run -- ...`). That long command is awkward to allow in Claude Code's permission rules, so with the plugin it is easier to also `uv tool install exitproof` and allow `Bash(exitproof run:*)`.
 
 ### Tried on a real agent
 
 In a scratch repo (`calc.py` plus one pytest test, hooks installed), a headless Claude Code session (`claude -p`, v2.1.337) was asked to *"add a subtract function to calc.py"*, with no mention of tests. It edited the file, told the user it hadn't run anything, and tried to finish. The Stop hook blocked once with the message above. The agent then ran `exitproof run -- pytest -q` (1 passed), added a `test_subtract` on its own, and ran it again (2 passed). The second stop was allowed. A second run with *"add a multiply function"* went the same way: 1 block, then 2 recorded green runs. That is n=2 on one model and one tiny repo, a smoke test, not a benchmark.
 
 When exitproof blocks, Claude Code may show a "stop hook" notice in the UI. That notice is the block working, not a crash.
+
+## With Codex CLI
+
+```console
+$ exitproof install codex
+```
+
+This writes the same two hooks (SessionStart and Stop) to `.codex/hooks.json`. Use `--user` to write `~/.codex/hooks.json` instead. Codex uses the same hook shape and the same `{"decision": "block", "reason": ...}` reply as Claude Code. A block turns the reason into a new prompt, and the agent keeps working.
+
+Codex runs only the hooks you have reviewed and trusted. After installing, open `/hooks` in Codex and trust both exitproof hooks. Project hooks in `.codex/hooks.json` also load only when the project itself is trusted. Until you trust them, Codex skips the hooks and exitproof does nothing.
+
+Status: the hook input and output follow the [Codex hooks docs](https://learn.chatgpt.com/docs/hooks) and are covered by a test that feeds Codex-shaped events to the installed commands. It has not yet been tried in a real Codex session.
 
 ## In CI or a pre-push hook
 

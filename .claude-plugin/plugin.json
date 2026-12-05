@@ -1,6 +1,6 @@
 {
   "name": "exitproof",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Blocks the agent from finishing while its file changes are not covered by a green test run on the current files.",
   "repository": "https://github.com/RAFAELDCOELHO/exitproof",
   "license": "MIT",
