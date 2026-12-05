@@ -279,7 +279,8 @@ def install(cwd: str, user: bool, strict: bool) -> int:
         print("note: `exitproof` is not on PATH; the hooks call this Python directly")
     for event, cmd in (("SessionStart", f"{exe} hook session-start"), ("Stop", f"{exe} hook stop{flag}")):
         entries = hooks.setdefault(event, [])
-        if any("exitproof hook" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
+        cmds = [h.get("command", "") for e in entries for h in e.get("hooks", [])]
+        if any("exitproof" in c and " hook " in c for c in cmds):
             print(f"{event}: already installed")
             continue
         entries.append({"hooks": [{"type": "command", "command": cmd}]})

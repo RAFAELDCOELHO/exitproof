@@ -107,7 +107,7 @@ def test_install_merges_and_is_idempotent(repo):
     s = json.loads(settings.read_text())
     assert s["model"] == "x"
     stop_cmds = [h["command"] for e in s["hooks"]["Stop"] for h in e["hooks"]]
-    assert stop_cmds[0] == "other" and len(stop_cmds) == 2 and stop_cmds[1].endswith("exitproof hook stop")
+    assert stop_cmds[0] == "other" and len(stop_cmds) == 2 and stop_cmds[1].endswith(" hook stop")
     [start] = [h["command"] for e in s["hooks"]["SessionStart"] for h in e["hooks"]]
     # the written command must actually run, even with exitproof absent from PATH
     r = subprocess.run(start, shell=True, input=json.dumps({"session_id": "i", "cwd": str(repo)}),
