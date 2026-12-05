@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 DIR = ".exitproof"
 MAX_BLOCKS = 3  # Stop-hook blocks per turn before letting the agent stop anyway.
 JUNK = {b"__pycache__", b".pytest_cache", b".mypy_cache", b".ruff_cache", b"node_modules", b".coverage"}
