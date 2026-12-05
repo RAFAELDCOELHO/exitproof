@@ -29,3 +29,6 @@ exitproof = "exitproof:main"
 [tool.ruff]
 line-length = 120
 target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "RUF100"]

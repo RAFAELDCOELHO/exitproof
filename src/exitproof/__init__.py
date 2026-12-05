@@ -123,7 +123,8 @@ class Counts:
             return
         if SUMMARY.search(line):
             found = COUNT.findall(line)
-            if found or "no tests ran" in line or " deselected" in line:  # last summary wins (jest/vitest print suites, then tests)
+            # last summary wins: jest/vitest print suites first, then tests
+            if found or "no tests ran" in line or " deselected" in line:
                 self.generic = _zero()
                 for n, word in found:
                     self.generic["errors" if word.startswith("error") else word] += int(n)
@@ -228,7 +229,8 @@ def _runner() -> str:
     """How the agent can invoke exitproof: the PATH command, or this module (plugin installs)."""
     if shutil.which("exitproof"):
         return "exitproof"
-    return f'PYTHONPATH="{Path(__file__).resolve().parent.parent}" {shlex.quote(sys.executable)} -m exitproof'
+    # double quotes work in both sh and cmd.exe
+    return f'"{sys.executable}" "{Path(__file__).resolve().parent / "__main__.py"}"'
 
 
 def hook(event: str, data: dict, strict: bool) -> dict | None:

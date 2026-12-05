@@ -100,7 +100,8 @@ def test_stop_hook_ignores_runs_from_before_the_session(repo):
 def test_install_merges_and_is_idempotent(repo):
     settings = repo / ".claude" / "settings.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other"}]}]}}))
+    other = {"hooks": [{"type": "command", "command": "other"}]}
+    settings.write_text(json.dumps({"model": "x", "hooks": {"Stop": [other]}}))
     assert ep(repo, "install", "claude").returncode == 0
     assert ep(repo, "install", "claude").returncode == 0
     s = json.loads(settings.read_text())
