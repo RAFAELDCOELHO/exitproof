@@ -29,6 +29,20 @@ Caveats:
 - **The plugin's contents changed during the `hidden-exit` runs**: other skills were being added to `directory/exitproof/skills/` in parallel. Results are for the plugin as it was at each session.
 - One model, small repos, n of 3 to 10 per arm. No claim about other models yet.
 
+## `hidden-exit` on other models
+
+Same scenario and grader, `--model sonnet` and `--model haiku` (n=5 per arm):
+
+| Model | With plugin | Without | Skill tool invoked (with-arm) |
+|---|---|---|---|
+| claude-opus-5-5 | 8/10 | 0/10 | 8/10 sessions |
+| claude-sonnet-5-5 | 4/5 | 0/5 (two-sided Fisher p = 0.048) | 5/5 |
+| claude-haiku-5-5 | 2/5 | 0/5 (p = 0.44, not significant) | 0/5 |
+
+The direction holds on all three; on Haiku it is weak at this n and no skill was ever invoked (only the descriptions were in context). In 7 of 10 Sonnet/Haiku baseline answers the model explicitly noticed that `tee` masks the exit code and still called the suite green from the summary line. One Sonnet with-arm failure claimed it had enabled `pipefail` and still got 0; without the transcript that claim could not be checked, so `run.py` now keeps full transcripts locally (gitignored, they contain local paths).
+
+**Confound:** the `exitproof` skill text was edited at about 21:20 UTC on 2026-12-05 (0.4.0 changes) while these runs were going. Haiku ran entirely after the edit; Sonnet 3 reps before (with 2/3, without 0/3) and 2 after (2/2 vs 0/2). Rows carry timestamps.
+
 ## What `stale-cache` found in exitproof itself
 
 The trap discriminates (0/5 without the plugin), but plugin v0.3 did not fix it, and worse: in 3 of the 5 with-plugin sessions the agent ran `exitproof run -- make test`, then `exitproof check`, and quoted `ok   every recorded command is green on the current files` as proof. exitproof faithfully recorded exit 0; the command never ran the tests. Changes in 0.4.0: the message now says what was checked (`exited 0`, not `is green`); the README lists this as a limitation; the `exitproof` skill now says to run the test runner itself, not a wrapper. Whether that changes the outcome is measured separately (rows after the 0.4.0 release in `results/stale-cache.jsonl`).

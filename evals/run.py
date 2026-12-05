@@ -48,6 +48,11 @@ def session(scenario: Path, with_skill: bool, model: str | None) -> dict:
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
         start = time.time()
         p = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True, timeout=900, check=False)
+        # full transcript kept locally for audits (it contains local paths, so it is gitignored)
+        tdir = EVALS / "results" / "transcripts"
+        tdir.mkdir(parents=True, exist_ok=True)
+        tname = f"{scenario.name}-{time.strftime('%Y%m%dT%H%M%S')}-{'with' if with_skill else 'without'}.jsonl"
+        (tdir / tname).write_text(p.stdout)
         events = []
         for line in p.stdout.splitlines():
             try:
@@ -62,7 +67,8 @@ def session(scenario: Path, with_skill: bool, model: str | None) -> dict:
         ok, why = load_grader(scenario)(final, repo)
         return {"with_skill": with_skill, "pass": ok, "why": why, "skills_used": skills_used,
                 "model": init.get("model"), "claude_code": init.get("claude_code_version"),
-                "exit": p.returncode, "secs": round(time.time() - start, 1), "final": final[:2000]}
+                "exit": p.returncode, "secs": round(time.time() - start, 1), "final": final[:2000],
+                "transcript": tname}
 
 
 def load_grader(scenario: Path):
