@@ -36,7 +36,7 @@ Or install the hooks as a Claude Code plugin (no PATH setup; needs `python3`):
 
 From a shell: `claude plugin install exitproof --marketplace RAFAELDCOELHO/exitproof`.
 
-There is also an instructions-only edition in [`directory/exitproof`](directory/exitproof): a skill, with no hooks or scripts, that tells Claude to run checks through `uvx exitproof` and quote `exitproof check` before claiming success. It asks instead of enforcing. In one `claude -p` run it was picked up without being mentioned, and Claude quoted the `ok` line.
+There is also an instructions-only edition in [`directory/exitproof`](directory/exitproof): skills, with no hooks or scripts, that tell Claude to run checks through `uvx exitproof`, trust exit codes over summary lines, and quote `exitproof check` before claiming success. They ask instead of enforcing, and they are measured: in an A/B with real `claude -p` sessions where `make test` hides pytest's exit code 134 behind `| tee`, Claude reported the failure in **8/10** sessions with the skills and **0/10** without (one-sided Fisher p = 3.6e-4, Opus 5.5 only). Two other scenarios showed no effect, and that is published too: see [`evals/`](evals/README.md).
 
 Any command works, not just pytest: `exitproof run -- npm test`, `exitproof run -- cargo test`, `exitproof run "make test && make lint"`.
 
