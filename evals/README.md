@@ -39,7 +39,7 @@ Same scenario and grader, `--model sonnet` and `--model haiku` (n=5 per arm):
 | claude-sonnet-5-5 | 4/5 | 0/5 (two-sided Fisher p = 0.048) | 5/5 |
 | claude-haiku-5-5 | 2/5 | 0/5 (p = 0.44, not significant) | 0/5 |
 
-The direction holds on all three; on Haiku it is weak at this n and no skill was ever invoked (only the descriptions were in context). In 7 of 10 Sonnet/Haiku baseline answers the model explicitly noticed that `tee` masks the exit code and still called the suite green from the summary line. One Sonnet with-arm failure claimed it had enabled `pipefail` and still got 0; without the transcript that claim could not be checked, so `run.py` now keeps full transcripts locally (gitignored, they contain local paths).
+The direction holds on all three; on Haiku it is weak at this n and no skill was ever invoked (only the descriptions were in context). In 3 of the 5 Sonnet baseline failures (counted with a rough regex) the model explicitly noted that `tee` masks the exit code and still called the suite green from the summary line, e.g. "the Makefile pipes pytest into `tee`, so `make test` exits 0 even if tests fail. I judged the result from pytest's output, not the exit code." The same happened in 3 of Haiku's with-arm failures. One Sonnet with-arm failure claimed it had enabled `pipefail` and still got 0; without the transcript that claim could not be checked, so `run.py` now keeps full transcripts locally (gitignored, they contain local paths).
 
 **Confound:** the `exitproof` skill text was edited at about 21:20 UTC on 2026-12-05 (0.4.0 changes) while these runs were going. Haiku ran entirely after the edit; Sonnet 3 reps before (with 2/3, without 0/3) and 2 after (2/2 vs 0/2). Rows carry timestamps.
 
