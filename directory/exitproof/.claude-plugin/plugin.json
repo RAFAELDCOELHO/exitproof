@@ -1,0 +1,19 @@
+{
+  "name": "exitproof",
+  "displayName": "exitproof",
+  "version": "0.3.0",
+  "author": {
+    "name": "RAFAELDCOELHO",
+    "url": "https://github.com/RAFAELDCOELHO"
+  },
+  "homepage": "https://github.com/RAFAELDCOELHO/exitproof",
+  "repository": "https://github.com/RAFAELDCOELHO/exitproof",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "hooks",
+    "verification"
+  ],
+  "description": "Makes Claude back every 'tests pass' claim with a recorded exit code on the current files, using the exitproof CLI. Instructions only; no hooks or scripts.",
+  "icon": ".claude-plugin/icon.png"
+}

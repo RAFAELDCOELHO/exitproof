@@ -36,6 +36,8 @@ Or install the hooks as a Claude Code plugin (no PATH setup; needs `python3`):
 
 From a shell: `claude plugin install exitproof --marketplace RAFAELDCOELHO/exitproof`.
 
+There is also an instructions-only edition in [`directory/exitproof`](directory/exitproof): a skill, with no hooks or scripts, that tells Claude to run checks through `uvx exitproof` and quote `exitproof check` before claiming success. It asks instead of enforcing. In one `claude -p` run it was picked up without being mentioned, and Claude quoted the `ok` line.
+
 Any command works, not just pytest: `exitproof run -- npm test`, `exitproof run -- cargo test`, `exitproof run "make test && make lint"`.
 
 ## What it looks like
