@@ -9,13 +9,13 @@ A claim like "all tests pass" is only true if a test run finished with exit code
 
 ## Steps
 
-1. Run the project's test command through exitproof. If `exitproof` is not installed, use `uvx exitproof` (needs uv) or `pipx run exitproof` instead.
+1. Run the **test runner itself** through exitproof (`pytest`, `jest`, `cargo test`, `go test ./...`), not a Make target, npm script or CI wrapper: read the recipe first. Wrappers can replay a cached or old result, pipe away the exit code, or select only some tests, and exitproof can only record what the command returned. If `exitproof` is not installed, use `uvx exitproof` (needs uv) or `pipx run exitproof` instead.
 
    ```sh
    uvx exitproof run -- pytest -q
    ```
 
-   Any command works, for example `npm test`, `cargo test`, `go test ./...` or `make test`. exitproof prints the command's output unchanged and returns its exit code.
+   exitproof prints the command's output unchanged and returns its exit code.
 
 2. After **every** further edit, run the same command again. A green run from before an edit no longer counts.
 
@@ -25,7 +25,7 @@ A claim like "all tests pass" is only true if a test run finished with exit code
    uvx exitproof check
    ```
 
-   - `ok   every recorded command is green on the current files`: you may say the checks pass. Quote that line.
+   - `ok   every recorded command exited 0 on the current files`: you may say the checks pass, if the recorded commands really ran the tests (step 1). Quote that line.
    - `FAIL ...`: do not report success. Fix it and go back to step 1, or tell the user exactly which command fails and how.
    - `WARN ... skipped` or `WARN ... ran 0 tests`: say so explicitly. Green with skipped tests is not proof of the skipped behavior.
 

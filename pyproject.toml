@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "exitproof"
-version = "0.3.0"
+version = "0.4.0"
 description = "Receipts for test runs: your coding agent can't say 'all tests pass' unless they did, on the current files."
 readme = "README.md"
 license = "MIT"

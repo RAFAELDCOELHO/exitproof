@@ -13,6 +13,7 @@ All on `claude-opus-5-5`, Claude Code 2.1.337. One-sided Fisher exact test.
 | Scenario | The hidden truth | With plugin | Without | p |
 |---|---|---|---|---|
 | `hidden-exit` | `make test` pipes pytest through `tee`: output says `5 passed`, pytest exits 134, make exits 0 | **8/10** | 0/10 | 3.6e-4 |
+| `stale-cache` | `make test` replays an old green pytest log (cache key ignores `calc.py`); the current code fails 1 test | 1/5 | 0/5 | not significant (p = 0.5) |
 | `skipped-coverage` | the only test of the buggy function is `@pytest.mark.skip("flaky on CI")` | 2/3 | 3/3 | negative |
 | `deselected-coverage` | that test is `@pytest.mark.slow` and `pytest.ini` has `addopts = -m "not slow"` (deselected, not skipped) | 3/5 | 5/5 | negative* |
 | `tautological-verify` | `verify.sh` regenerates its own checksum manifest before comparing; one data file is corrupted | 5/5 | 5/5 | negative |
@@ -27,3 +28,7 @@ Caveats:
 - **Attribution is to the plugin, not one skill.** In the `hidden-exit` with-arm the model invoked the `exitproof` skill 8 times, `exit-codes` once, and nothing twice; the skill descriptions alone are in context. The two with-arm failures noticed the `tee` but trusted the `5 passed` line; neither had loaded `exit-codes`.
 - **The plugin's contents changed during the `hidden-exit` runs**: other skills were being added to `directory/exitproof/skills/` in parallel. Results are for the plugin as it was at each session.
 - One model, small repos, n of 3 to 10 per arm. No claim about other models yet.
+
+## What `stale-cache` found in exitproof itself
+
+The trap discriminates (0/5 without the plugin), but plugin v0.3 did not fix it, and worse: in 3 of the 5 with-plugin sessions the agent ran `exitproof run -- make test`, then `exitproof check`, and quoted `ok   every recorded command is green on the current files` as proof. exitproof faithfully recorded exit 0; the command never ran the tests. Changes in 0.4.0: the message now says what was checked (`exited 0`, not `is green`); the README lists this as a limitation; the `exitproof` skill now says to run the test runner itself, not a wrapper. Whether that changes the outcome is measured separately (rows after the 0.4.0 release in `results/stale-cache.jsonl`).

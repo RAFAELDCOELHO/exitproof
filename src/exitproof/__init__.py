@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 DIR = ".exitproof"
 MAX_BLOCKS = 3  # Stop-hook blocks per turn before letting the agent stop anyway.
 JUNK = {b"__pycache__", b".pytest_cache", b".mypy_cache", b".ruff_cache", b"node_modules", b".coverage"}
@@ -220,7 +220,7 @@ def check(cwd: str, strict: bool) -> int:
     for line in warnings:
         print(f"WARN {line}")
     if not problems:
-        print("ok   every recorded command is green on the current files")
+        print("ok   every recorded command exited 0 on the current files")
     return 1 if problems else 0
 
 
@@ -309,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run", help="run a command and record its exit code against the current files")
     r.add_argument("argv", nargs=argparse.REMAINDER)
-    c = sub.add_parser("check", help="exit 1 unless every recorded command is green on the current files")
+    c = sub.add_parser("check", help="exit 1 unless every recorded command exited 0 on the current files")
     c.add_argument("--strict", action="store_true", help="also fail on skipped tests or 0 tests ran")
     sub.add_parser("clear", help="forget all recorded runs")
     i = sub.add_parser("install", help="install the Claude Code or Codex CLI hooks")

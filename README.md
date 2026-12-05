@@ -25,7 +25,7 @@ uv tool install exitproof        # or: pipx install exitproof
 cd your-repo
 exitproof install claude         # add the Claude Code hooks (or: exitproof install codex)
 exitproof run -- pytest -q       # run your tests through exitproof
-exitproof check                  # exit 0 only if every recorded command is green on the current files
+exitproof check                  # exit 0 only if every recorded command exited 0 on the current files
 ```
 
 Or install the hooks as a Claude Code plugin (no PATH setup; needs `python3`):
@@ -52,7 +52,7 @@ $ exitproof run -- pytest -q
 2 passed in 0.01s
 exitproof: exit 0 | 2 passed | 0.67s | recorded
 $ exitproof check
-ok   every recorded command is green on the current files
+ok   every recorded command exited 0 on the current files
 ```
 
 Then someone edits `calc.py` (`a + b` becomes `a - b`). The old green run no longer counts:
@@ -80,7 +80,7 @@ $ exitproof run -- pytest -q
 exitproof: exit 0 | 2 passed, 1 skipped | 0.47s | recorded
 $ exitproof check
 WARN `pytest -q` is green with 1 skipped
-ok   every recorded command is green on the current files
+ok   every recorded command exited 0 on the current files
 $ exitproof check --strict
 FAIL `pytest -q` is green with 1 skipped
 ```
@@ -159,6 +159,7 @@ exec exitproof check
 ## Limitations
 
 - **It is a guardrail, not security.** An agent that wants to cheat can edit or delete `.exitproof/`, or run a command that always exits 0. exitproof catches the common honest mistake: claiming success from an old or partial run. It does not stop deliberate evasion.
+- **It records what the command returned, not whether it ran your tests.** A wrapper that replays a cached result (a Make stamp, a turbo/nx/bazel cache, a `cat` of an old log) is recorded as exit 0. In one of our evals an agent ran `exitproof run -- make test` on exactly such a Makefile and quoted the `ok` line as proof. Run the test runner itself (`pytest`, `jest`, `cargo test`), not a caching wrapper.
 - **The exit code is the authority.** Counts are best effort, scraped from the output with regular expressions. If your runner prints an unusual summary, counts may be wrong or `unknown`, and `--strict` cannot see skips it cannot parse.
 - **stderr is merged into stdout** so lines stay in order. Tools that only colorize when writing to a terminal will print plain text.
 - **Every distinct command is tracked separately.** A one-off red run of `pytest -k something` keeps `check` failing until you rerun that exact command green or run `exitproof clear`.
