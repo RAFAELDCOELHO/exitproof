@@ -84,6 +84,9 @@ CARGO = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignor
 GO = re.compile(r"^\s*--- (PASS|FAIL|SKIP):")
 RAN = re.compile(r"^Ran (\d+) tests? in ")
 UNITTEST = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
+# bun test ("3 pass" / "1 fail" / "2 skip") and mocha ("3 passing (5ms)" / "1 failing" / "2 pending"), one per line
+TALLY = re.compile(r"^\s*(\d+) (pass|fail|skip|todo|passing|failing|pending)(?: \(\S+\))?$")
+TALLY_KEY = {"pass": "passed", "passing": "passed", "fail": "failed", "failing": "failed"}
 
 
 def _zero() -> dict:
@@ -94,7 +97,7 @@ class Counts:
     """Feed output lines; result() gives test counts or None if no known summary was seen."""
 
     def __init__(self) -> None:
-        self.cargo = self.go = self.generic = self.unittest = None
+        self.cargo = self.go = self.generic = self.unittest = self.tally = None
         self.ran: int | None = None
 
     def feed(self, line: str) -> None:
@@ -109,6 +112,11 @@ class Counts:
         if m:  # go test -v
             self.go = self.go or _zero()
             self.go[{"PASS": "passed", "FAIL": "failed", "SKIP": "skipped"}[m[1]]] += 1
+            return
+        m = TALLY.match(line)
+        if m:
+            self.tally = self.tally or _zero()
+            self.tally[TALLY_KEY.get(m[2], "skipped")] += int(m[1])
             return
         m = RAN.match(line)
         if m:
@@ -130,7 +138,7 @@ class Counts:
                     self.generic["errors" if word.startswith("error") else word] += int(n)
 
     def result(self) -> dict | None:
-        return self.cargo or self.generic or self.unittest or self.go
+        return self.cargo or self.generic or self.unittest or self.tally or self.go
 
 
 def describe(c: dict | None) -> str:

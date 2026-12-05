@@ -1,0 +1,15 @@
+npm warn Unknown user config "allow-scripts". This will stop working in the next major version of npm.
+
+
+  calc
+    ✔ a
+    ✔ b
+    ✔ c
+    ✔ d
+    - e
+    - f
+
+
+  4 passing (3ms)
+  2 pending
+

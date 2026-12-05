@@ -150,7 +150,7 @@ exec exitproof check
 - `exitproof run -- <cmd>` streams the command's output unchanged and returns its exit code. It then appends one JSON line to `.exitproof/runs.jsonl`: the command, exit code, duration, parsed test counts, and a fingerprint.
 - The fingerprint is a hash of every tracked file plus every untracked file that is not ignored, as they are on disk. Ignored files do not count, and neither do `__pycache__/`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `node_modules/` and `.coverage` anywhere in the tree. Keep other build output (`target/`, `dist/`) in `.gitignore`, or every build makes your runs stale.
 - `exitproof check` looks at the **latest run of each distinct command string**. It fails if any of them exited non-zero or ran on different files than the current ones.
-- Test counts are parsed from pytest, unittest, jest, vitest, `cargo test`, and `go test -v` output. Other tools still work; they just show `counts unknown`.
+- Test counts are parsed from pytest, unittest, jest, vitest, `cargo test`, `bun test` and mocha output (each checked against real captured output in `tests/fixtures/`), and from `go test -v` (not yet checked against real output). Other tools still work; they just show `counts unknown`.
 - `.exitproof/` creates its own `.gitignore`, so it is never committed and never affects the fingerprint.
 - `exitproof clear` forgets all recorded runs.
 

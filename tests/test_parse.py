@@ -6,7 +6,7 @@ values below come from those projects, not from the parser:
   red   = 3 passing, 1 failing, 2 skipped/ignored tests
   green = 3 passing, 2 skipped/ignored tests
   empty = pytest with a test file that defines no tests
-Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run.
+Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run, bun test, mocha 10.
 go test was not captured (go is not installed on the capture machine).
 """
 from pathlib import Path
@@ -23,6 +23,9 @@ ZERO = {"passed": 0, "failed": 0, "skipped": 0, "errors": 0}
 CASES = [(f"{r}_{c}", exp) for r in ("pytest", "unittest", "cargo", "jest", "vitest")
          for c, exp in (("red", RED), ("green", GREEN))]
 CASES.append(("pytest_empty", ZERO))
+# bun test 1.x and mocha 10, captured later: their green projects have 4 passing, 2 skipped/pending
+GREEN4 = {"passed": 4, "failed": 0, "skipped": 2, "errors": 0}
+CASES += [("bun_red", RED), ("bun_green", GREEN4), ("mocha_red", RED), ("mocha_green", GREEN4)]
 
 
 def parse(name: str):
