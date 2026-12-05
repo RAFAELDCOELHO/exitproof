@@ -15,5 +15,6 @@
     "verification"
   ],
   "description": "Makes Claude back every 'tests pass' claim with a recorded exit code on the current files, using the exitproof CLI. Instructions only; no hooks or scripts.",
-  "icon": ".claude-plugin/icon.png"
+  "icon": ".claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://github.com/RAFAELDCOELHO/exitproof/blob/main/directory/exitproof/PRIVACY.md"
 }
