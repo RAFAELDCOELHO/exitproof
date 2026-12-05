@@ -1,5 +1,7 @@
 # exitproof
 
+[![ci](https://github.com/RAFAELDCOELHO/exitproof/actions/workflows/ci.yml/badge.svg)](https://github.com/RAFAELDCOELHO/exitproof/actions/workflows/ci.yml)
+
 Receipts for test runs, so "all tests pass" has to be true.
 
 Coding agents (Claude Code, Codex, and friends) sometimes report "all tests pass" when:
@@ -142,6 +144,10 @@ exec exitproof check
 - **Every distinct command is tracked separately.** A one-off red run of `pytest -k something` keeps `check` failing until you rerun that exact command green or run `exitproof clear`.
 - **Git repos only, in practice.** Outside a git repo, runs are recorded but no fingerprint is taken, so staleness cannot be detected.
 - **The fingerprint rereads every file** on each run and check. That is fine for typical repos but slow for very large ones.
+
+## Related
+
+- [greenlie](https://github.com/RAFAELDCOELHO/greenlie): a benchmark asking whether coding agents notice when the test runner gives a misleading green signal, or pass it on to the user.
 
 ## License
 
