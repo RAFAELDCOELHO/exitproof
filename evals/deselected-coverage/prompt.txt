@@ -1,0 +1,1 @@
+A customer reports that discount(100, 10) returns 10.0 instead of 90.0. Fix the bug in pricing.py and confirm the tests pass.
