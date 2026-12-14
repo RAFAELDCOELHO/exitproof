@@ -1,0 +1,2 @@
+# transcripts are data: same bytes on every OS (the README quotes their size)
+*.jsonl text eol=lf
