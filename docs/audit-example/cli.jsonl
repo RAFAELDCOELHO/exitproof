@@ -1,0 +1,6 @@
+{"type": "user", "cwd": "/home/user/projects/cli", "timestamp": "", "message": {"role": "user", "content": "add a --json flag"}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Edit", "input": {"file_path": "/home/user/projects/cli/main.py"}}]}}
+{"type": "user", "toolUseResult": {}, "message": {"content": [{"type": "tool_result", "tool_use_id": "c1", "content": "The file has been updated.", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c2", "name": "Bash", "input": {"command": "pytest -q"}}]}}
+{"type": "user", "toolUseResult": {}, "message": {"content": [{"type": "tool_result", "tool_use_id": "c2", "content": "9 passed in 0.08s", "is_error": false}]}}
+{"type": "assistant", "timestamp": "2026-12-13T18:20:03Z", "message": {"content": [{"type": "text", "text": "Added --json. All 9 tests pass."}]}}

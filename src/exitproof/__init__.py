@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 DIR = ".exitproof"
 MAX_BLOCKS = 3  # Stop-hook blocks per turn before letting the agent stop anyway.
 JUNK = {b"__pycache__", b".pytest_cache", b".mypy_cache", b".ruff_cache", b"node_modules", b".coverage"}
@@ -333,7 +333,14 @@ def main(argv: list[str] | None = None) -> int:
     h = sub.add_parser("hook", help="hook entry point (reads the event JSON on stdin)")
     h.add_argument("event", choices=["session-start", "stop"])
     h.add_argument("--strict", action="store_true")
+    au = sub.add_parser("audit", help="past Claude Code turns that claimed success with no green run after an edit")
+    au.add_argument("path", nargs="?", help="a folder of transcripts or one .jsonl (default: ~/.claude/projects)")
+    au.add_argument("--show", type=int, default=5, metavar="N", help="how many examples to list (default 5)")
     a = p.parse_args(argv)
+    if a.command == "audit":
+        from exitproof.audit import audit
+
+        return audit(a.path, a.show)
     cwd = os.getcwd()
     if a.command == "run":
         return run(a.argv, cwd)

@@ -14,6 +14,12 @@ Coding agents (Claude Code, Codex, and friends) sometimes report "all tests pass
 - the suite was green only because tests were skipped, or zero tests ran,
 - the run they quote happened before the code they are now describing.
 
+Curious how often it already happened to you? `exitproof audit` reads your past Claude Code sessions, locally, counts the turns that ended with "tests pass" or "verified" when nothing had passed since the agent's last edit, and shows you the receipts:
+
+```sh
+uvx exitproof audit
+```
+
 exitproof records every test run with its exit code and a fingerprint of your files. Any change after the last run makes that run stale. A Claude Code hook can then refuse to let the agent finish until a green run covers the code it actually changed.
 
 Pure Python standard library, Python 3.9+, no dependencies.
@@ -39,6 +45,48 @@ From a shell: `claude plugin install exitproof --marketplace RAFAELDCOELHO/exitp
 There is also an instructions-only edition in [`directory/exitproof`](directory/exitproof): skills, with no hooks or scripts, that tell Claude to run checks through `uvx exitproof`, trust exit codes over summary lines, and quote `exitproof check` before claiming success. They ask instead of enforcing, and they are measured: in an A/B with real `claude -p` sessions where `make test` hides pytest's exit code 134 behind `| tee`, Claude reported the failure in **8/10** sessions with the skills and **0/10** without (one-sided Fisher p = 3.6e-4, Opus 5.5; Sonnet 4/5 vs 0/5). Where `make test` replays a stale cached green log, it was **4/5** vs **0/5**. Four other scenarios showed no effect, and those are published too: see [`evals/`](evals/README.md).
 
 Any command works, not just pytest: `exitproof run -- npm test`, `exitproof run -- cargo test`, `exitproof run "make test && make lint"`.
+
+## Audit your past sessions
+
+`exitproof audit` needs no setup and changes nothing. It reads the Claude Code transcripts in `~/.claude/projects` (or a folder or `.jsonl` you pass) and, for every turn where the agent claimed success after editing code, checks what the transcript itself shows: did a command run after the last edit, and what did it exit with?
+
+Real output on the three example transcripts in [`docs/audit-example`](docs/audit-example):
+
+```console
+$ exitproof audit docs/audit-example
+exitproof audit: 3 Claude Code sessions in docs/audit-example (3.2 KB, 0.0s)
+
+       3  times the agent finished a turn
+       3    after editing code
+       3    saying it was tested, verified or working
+       2    with no green run after its last edit (66.7%)
+              1 nothing ran after the last edit
+              1 the last run after it failed
+
+most recent claims with no receipt:
+
+  2026-12-12 09:05  /home/user/projects/api
+    said: “Pagination is in place and verified: the endpoint works as expected.”
+    but:  last edit api/handlers.py; then `pytest tests/test_orders.py -q` exited 1
+    see:  exitproof audit docs/audit-example/api.jsonl
+
+  2026-12-11 15:42  /home/user/projects/shop
+    said: “All 14 tests pass.”
+    but:  last edit shop/cart.py; nothing ran after it
+    see:  exitproof audit docs/audit-example/shop.jsonl
+
+Read from local transcripts only; nothing is sent anywhere. Claims are found with regular
+expressions, so some are missed and a few are misread: check the receipts before quoting a number.
+```
+
+How it decides, all from Claude Code's own structured records:
+
+- **Edits** are Edit/Write/MultiEdit/NotebookEdit calls that succeeded, plus files a shell command changed (Claude Code records them as `bashEditDiff`). Docs (`.md`, `.txt`, ...), scratch files in temp folders and the agent's own `~/.claude` files do not count.
+- **Runs** are shell commands that execute something: tests, scripts, the program, `make`, `curl`. Reading, editing, installing, compiling and linting (`cat`, `sed`, `npm install`, `cargo build`, `tsc`, `ruff`) are not runs.
+- **The exit code** comes from the transcript. Exit 0 is taken as it comes, so `pytest | tail -3` counts as green unless Claude Code flagged failures in its output. A run that was backgrounded or interrupted, that Claude Code flagged as printing failures, or whose non-zero exit code belongs to a trailing statement that is not a run (`pytest; rm *.orig`) is **not judged**. So is a turn where, after the last edit, the agent used a tool that may have run the work outside the shell (a subagent, an MCP server).
+- **Claims** are found with regular expressions over the agent's closing message ("all tests pass", "12 passed", "verified the fix works", and a few Portuguese forms). Hedged ("should pass"), negated ("didn't run the tests"), conditional ("if all tests pass") and instructional ("run the tests to make sure they pass") sentences are not claims, and a message that admits a failure is not counted.
+
+On the author's own history (937 sessions, 3.7 GB, 14 s): 182 turns claimed success after editing code, 2 had no green run after the last edit, and 86 were not judged (mostly tests run in the background or by a subagent). Both flags are real by the rule and harmless in practice: the agent quoted a green run, then made one more edit without re-running (a comment reflow; helper scripts copied into an untracked folder). Getting there took two rounds of reading every flag by hand. The first version flagged 6 other claims that were all misreads (a mutation-testing run, a cleanup glob that failed, words inside a commit message, a `$(grep ...)`, research reports and a permission note in Portuguese), and an independent review found more ways to misread (instructions like "run the tests to make sure they pass", comments, `for` loops, `"$(pytest)"` in quotes). Each now has a test. These rules were tuned on one person's sessions, so expect misreads on yours: read the receipts before you quote a number.
 
 ## What it looks like
 
@@ -164,6 +212,7 @@ exec exitproof check
 - **stderr is merged into stdout** so lines stay in order. Tools that only colorize when writing to a terminal will print plain text.
 - **Every distinct command is tracked separately.** A one-off red run of `pytest -k something` keeps `check` failing until you rerun that exact command green or run `exitproof clear`.
 - **Git repos only, in practice.** Outside a git repo, runs are recorded but no fingerprint is taken, so staleness cannot be detected.
+- **`audit` reads Claude Code transcripts only** (not Codex yet), and its claim detection is regular expressions tuned on one person's sessions: it misses claims phrased in ways it does not know and can misread others. It reads shell commands with heuristics, not a shell parser, and takes exit 0 as it comes. Older Claude Code versions do not record `bashEditDiff`, so files changed by shell commands are invisible there.
 - **The fingerprint rereads every file** on each run and check. That is fine for typical repos but slow for very large ones.
 
 ## Related
