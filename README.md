@@ -201,6 +201,16 @@ As a git pre-push hook (`.git/hooks/pre-push`), refuse to push code whose last r
 exec exitproof check
 ```
 
+With [pre-commit](https://pre-commit.com) (from v0.5.0), add this to `.pre-commit-config.yaml` and run `pre-commit install --hook-type pre-push`:
+
+```yaml
+repos:
+  - repo: https://github.com/RAFAELDCOELHO/exitproof
+    rev: v0.5.0
+    hooks:
+      - id: exitproof-check
+```
+
 ## How it works
 
 - `exitproof run -- <cmd>` streams the command's output unchanged and returns its exit code. It then appends one JSON line to `.exitproof/runs.jsonl`: the command, exit code, duration, parsed test counts, and a fingerprint.
