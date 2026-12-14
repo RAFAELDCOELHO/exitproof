@@ -224,8 +224,11 @@ def test_sidechains_and_junk_are_ignored():
 
 def test_tilde_matches_whole_path_components(monkeypatch):
     from exitproof.audit import tilde
-    monkeypatch.setattr(Path, "home", staticmethod(lambda: Path("/home/u")))
-    assert tilde("/home/u/x") == "~/x" and tilde("/home/u") == "~" and tilde("/home/ux/a") == "/home/ux/a"
+    home = Path("/home/u")  # \home\u on Windows: build every path with Path, never a "/" literal
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    assert tilde(home / "x") == "~" + os.sep + "x"
+    assert tilde(home) == "~"
+    assert tilde(Path("/home/ux/a")) == str(Path("/home/ux/a"))
 
 
 def test_audit_cli_counts_and_lists_receipts(tmp_path):
