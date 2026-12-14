@@ -6,7 +6,8 @@ values below come from those projects, not from the parser:
   red   = 3 passing, 1 failing, 2 skipped/ignored tests
   green = 3 passing, 2 skipped/ignored tests
   empty = pytest with a test file that defines no tests
-Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run, bun test, mocha 10, go test -v.
+Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run, bun test, mocha 10, go test -v,
+and dotnet test with VSTest.
 """
 from pathlib import Path
 
@@ -26,6 +27,8 @@ CASES.append(("pytest_empty", ZERO))
 GREEN4 = {"passed": 4, "failed": 0, "skipped": 2, "errors": 0}
 CASES += [("bun_red", RED), ("bun_green", GREEN4), ("mocha_red", RED), ("mocha_green", GREEN4),
           ("go_red", RED), ("go_green", GREEN4)]  # go test -v, go 1.x
+CASES += [("dotnet_red", RED), ("dotnet_green", GREEN4),
+          ("dotnet_empty", ZERO), ("dotnet_nodiscovery", ZERO)]
 
 
 def parse(name: str):
@@ -39,3 +42,11 @@ def parse(name: str):
 @pytest.mark.parametrize("name,expected", CASES)
 def test_real_runner_output(name, expected):
     assert parse(name) == expected
+
+
+def test_dotnet_sums_test_assembly_summaries():
+    counts = Counts()
+    for name in ("dotnet_red", "dotnet_empty", "dotnet_green"):
+        for line in (FIX / f"{name}.txt").read_text(encoding="utf-8").splitlines():
+            counts.feed(line)
+    assert counts.result() == {"passed": 7, "failed": 1, "skipped": 4, "errors": 0}

@@ -1,0 +1,19 @@
+  FixtureTests -> /home/user/proj/bin/Debug/net10.0/FixtureTests.dll
+Test run for /home/user/proj/bin/Debug/net10.0/FixtureTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.42]     SummaryTests.Sixth [SKIP]
+[xUnit.net 00:00:00.42]     SummaryTests.Fifth [SKIP]
+[xUnit.net 00:00:00.43]     SummaryTests.Fourth [FAIL]
+  Skipped SummaryTests.Sixth [1 ms]
+  Skipped SummaryTests.Fifth [1 ms]
+  Failed SummaryTests.Fourth [2 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 2
+Actual:   1
+  Stack Trace:
+     at SummaryTests.Fourth() in /home/user/proj/SummaryTests.cs:line 8
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:     3, Skipped:     2, Total:     6, Duration: 97 ms - FixtureTests.dll (net10.0)
