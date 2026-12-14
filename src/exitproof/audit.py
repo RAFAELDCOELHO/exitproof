@@ -322,12 +322,17 @@ def _when(ts) -> float | None:
     return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")) + float(m.group(2) or 0) if m else None
 
 
+# the tools Codex maps to ToolCallKind::ExecCommand (codex-rs/rollout-trace/src/tool_dispatch.rs)
+COMMAND_TOOLS = ("exec_command", "local_shell", "shell", "shell_command")
+SCRIPT_CALLS_COMMAND = re.compile(r"\btools\.(?:" + "|".join(COMMAND_TOOLS) + r")\b")
+
+
 def _calls_command(p: dict) -> bool:
-    """A tool call of the agent that runs a shell command (recorded before the command's own item)."""
+    """A tool call of the agent that runs a shell command (recorded before the command's own item),
+    directly or from a script of Codex's `exec` tool."""
     if p.get("type") == "custom_tool_call" and p.get("name") == "exec":
-        return "exec_command" in str(p.get("input"))
-    return p.get("type") == "local_shell_call" or (
-        p.get("type") == "function_call" and p.get("name") in ("exec_command", "shell", "local_shell"))
+        return bool(SCRIPT_CALLS_COMMAND.search(str(p.get("input"))))
+    return p.get("type") == "local_shell_call" or (p.get("type") == "function_call" and p.get("name") in COMMAND_TOOLS)
 
 
 def _codex_script(argv) -> str:

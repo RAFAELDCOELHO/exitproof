@@ -348,6 +348,20 @@ def test_codex_runs_are_ordered_by_when_they_started():
     assert cx_states(edit, tests_green, server_ok, claim, cx_done()) == ["green"]
 
 
+def test_codex_every_command_tool_counts_as_a_call():
+    # the names Codex itself maps to ToolCallKind::ExecCommand (codex-rs/rollout-trace/src/tool_dispatch.rs)
+    done = (cx_say("All tests pass."), cx_done())
+    for name in ("exec_command", "local_shell", "shell", "shell_command"):
+        direct = cx("response_item", type="function_call", name=name, call_id="f", arguments='{"cmd": "pytest"}')
+        script = cx("response_item", type="custom_tool_call", name="exec", call_id="x",
+                    input=f'await tools.{name}({{cmd: "pytest"}});')
+        assert cx_states(cx_patch("/repo/a.py"), direct, *done) == ["unknown"], name
+        assert cx_states(cx_patch("/repo/a.py"), script, *done) == ["unknown"], name
+    reads = cx("response_item", type="custom_tool_call", name="exec", call_id="x",
+               input='text(await tools.view_image({path: "shell.png"}));')
+    assert cx_states(cx_patch("/repo/a.py"), reads, *done) == ["unverified"]
+
+
 def test_codex_receipt_kept_by_commands_from_before_the_edit_and_calls_before_a_patch():
     claim = cx_say("All tests pass.", at="10:03:00")
     assert cx_states(cx_patch("/repo/a.py", at="10:00:30"), cx_cmd("pytest -q", 0, at="10:01:00", secs=10),
