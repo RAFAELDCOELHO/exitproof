@@ -81,6 +81,10 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 SUMMARY = re.compile(r"^=+ .* =+$|\bin \d+(?:\.\d+)?m?s\b|^\s*Tests:?\s")  # pytest, jest, vitest
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?)\b")
 CARGO = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored")
+DOTNET = re.compile(
+    r"^\s*(?:Passed|Failed)!\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),"
+    r"\s+Skipped:\s+(\d+),\s+Total:\s+\d+(?:,|$)"
+)
 GO = re.compile(r"^\s*--- (PASS|FAIL|SKIP):")
 RAN = re.compile(r"^Ran (\d+) tests? in ")
 UNITTEST = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
@@ -98,6 +102,7 @@ class Counts:
 
     def __init__(self) -> None:
         self.cargo = self.go = self.generic = self.unittest = self.tally = None
+        self.dotnet = None
         self.ran: int | None = None
 
     def feed(self, line: str) -> None:
@@ -107,6 +112,15 @@ class Counts:
             self.cargo = self.cargo or _zero()
             for key, n in zip(("passed", "failed", "skipped"), m.groups()):
                 self.cargo[key] += int(n)
+            return
+        m = DOTNET.match(line)
+        if m:  # one summary per test assembly: sum them
+            self.dotnet = self.dotnet or _zero()
+            for key, n in zip(("failed", "passed", "skipped"), m.groups()):
+                self.dotnet[key] += int(n)
+            return
+        if line.startswith(("No test matches the given testcase filter ", "No test is available in ")):
+            self.dotnet = self.dotnet or _zero()
             return
         m = GO.match(line)
         if m:  # go test -v
@@ -138,7 +152,7 @@ class Counts:
                     self.generic["errors" if word.startswith("error") else word] += int(n)
 
     def result(self) -> dict | None:
-        return self.cargo or self.generic or self.unittest or self.tally or self.go
+        return self.cargo or self.dotnet or self.generic or self.unittest or self.tally or self.go
 
 
 def describe(c: dict | None) -> str:
