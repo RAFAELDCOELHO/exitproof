@@ -333,8 +333,10 @@ def main(argv: list[str] | None = None) -> int:
     h = sub.add_parser("hook", help="hook entry point (reads the event JSON on stdin)")
     h.add_argument("event", choices=["session-start", "stop"])
     h.add_argument("--strict", action="store_true")
-    au = sub.add_parser("audit", help="past Claude Code turns that claimed success with no green run after an edit")
-    au.add_argument("path", nargs="?", help="a folder of transcripts or one .jsonl (default: ~/.claude/projects)")
+    au = sub.add_parser("audit", help="past Claude Code or Codex turns that claimed success with no green run "
+                                      "after an edit")
+    au.add_argument("path", nargs="?", help="a folder of transcripts or one .jsonl "
+                    "(default: ~/.claude/projects; Codex: ~/.codex/sessions)")
     au.add_argument("--show", type=int, default=5, metavar="N", help="how many examples to list (default 5)")
     a = p.parse_args(argv)
     if a.command == "audit":

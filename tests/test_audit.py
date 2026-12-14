@@ -61,6 +61,9 @@ def test_not_claims(text):
     "Two tests fail, but they are pre-existing.",
     "This is untested.",
     "Não rodei os testes.",
+    "Without that file: 40 passed and 2 unrelated `numpy` failures.",
+    "The suite crashed with a segmentation fault in a native extension.",
+    "The full run aborted before the summary.",
 ])
 def test_admissions(text):
     assert claims(text)[1]
@@ -105,6 +108,16 @@ def test_edits():
     assert not counts_as_edit("/repo/README.md")
     assert not counts_as_edit("/Users/x/.claude/plans/plan.md")
     assert not counts_as_edit("/private/tmp/claude-501/scratch/check.py")
+
+
+@pytest.mark.parametrize("text", [
+    "Fixed it. The script no longer crashes and all tests pass.",
+    "All tests pass, including the new test for the crash on empty input.",
+    "Verified the fix works: the run no longer aborts.",
+    "It still works: errors are surfaced to the caller.",
+])
+def test_not_admissions(text):
+    assert not claims(text)[1]
 
 
 # ---------------------------------------------------------------- transcripts
@@ -222,6 +235,134 @@ def test_sidechains_and_junk_are_ignored():
 
 # ---------------------------------------------------------------- the CLI
 
+# ---------------------------------------------------------------- Codex CLI rollouts
+# Shapes from real Codex CLI 0.146-0.164 rollouts (Desktop and `codex exec`): one `item_completed`
+# event per command, patch, tool call and message; a turn ends with `task_complete`.
+
+def cx(kind, at="10:00:00", **payload):
+    return {"timestamp": f"2026-12-14T{at}.000Z", "type": kind, "payload": payload}
+
+
+CX_META = cx("session_meta", id="s", cwd="/repo", originator="codex_exec", source="exec", cli_version="0.164.0")
+
+
+def cx_item(item, turn="t1", at="10:00:00"):
+    return cx("event_msg", at, type="item_completed", turn_id=turn, item=item)
+
+
+def cx_say(text, turn="t1", at="10:00:00"):
+    return cx_item({"type": "AgentMessage", "id": "m", "phase": "final_answer",
+                    "content": [{"type": "text", "text": text}]}, turn, at)
+
+
+def cx_patch(path, turn="t1", at="10:00:00"):
+    return cx_item({"type": "FileChange", "id": "p", "status": "completed",
+                    "changes": {path: {"type": "update", "unified_diff": "@@", "move_path": None}}}, turn, at)
+
+
+def cx_cmd(script, code, turn="t1", at="10:00:00", secs=0):
+    return cx_item({"type": "CommandExecution", "id": "c", "command": ["/bin/zsh", "-lc", script], "cwd": "/repo",
+                    "exit_code": code, "status": "completed" if code == 0 else "failed",
+                    "duration": {"secs": secs, "nanos": 0}, "source": "unified_exec_startup"}, turn, at)
+
+
+def cx_call(script):  # the agent's script asking for a command; recorded before the command's own item
+    return cx("response_item", type="custom_tool_call", name="exec", id="x", call_id="x", status="completed",
+              input=f"const r = await tools.exec_command({{cmd: {json.dumps(script)}}});\ntext(r.output);")
+
+
+def cx_done(turn="t1"):
+    return cx("event_msg", type="task_complete", turn_id=turn, last_agent_message=None)
+
+
+def cx_states(*records):
+    return [s["state"] for s in read_session(json.dumps(r) for r in (CX_META, *records))[1]]
+
+
+def test_codex_edits_and_runs():
+    claim = cx_say("All tests pass.")
+    assert cx_states(cx_patch("/repo/a.py"), claim, cx_done()) == ["unverified"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", 0), claim, cx_done()) == ["green"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", 1), claim, cx_done()) == ["red"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", 0), cx_patch("/repo/b.py"), claim,
+                     cx_done()) == ["unverified"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("rg add src", 0), claim, cx_done()) == ["unverified"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q; ls", 2), claim, cx_done()) == ["unknown"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", None), claim, cx_done()) == ["unknown"]
+    assert cx_states(cx_patch("/repo/README.md"), claim, cx_done()) == ["no-edits"]
+
+
+def test_codex_other_tools_after_the_edit_give_no_verdict():
+    mcp = {"type": "McpToolCall", "id": "x", "server": "s", "tool": "t", "status": "completed"}
+    done = (cx_say("All tests pass."), cx_done())
+    assert cx_states(cx_patch("/repo/a.py"), cx_item(mcp), *done) == ["unknown"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_item({**mcp, "readOnlyHint": True}), *done) == ["unverified"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_item({"type": "WebSearch", "id": "w"}), *done) == ["unverified"]
+
+
+def test_codex_closing_text_turns_and_aborts():
+    # only messages after the turn's last tool count; the state carries into the next turn;
+    # an interrupted turn did not end with an answer
+    stops = read_session(json.dumps(r) for r in (
+        CX_META, cx_patch("/repo/a.py"), cx_say("Running the tests; they should pass."), cx_cmd("pytest -q", 0),
+        cx_say("All 3 tests pass."), cx_done(),
+        cx_item({"type": "UserMessage", "id": "u", "content": []}, "t2"), cx_say("Verified, it works.", "t2"),
+        cx_done("t2"),
+        cx_patch("/repo/b.py", "t3"), cx_say("All tests pass.", "t3"),
+        cx("event_msg", type="turn_aborted", turn_id="t3", reason="interrupted")))[1]
+    assert [(s["state"], s["text"]) for s in stops] == [("green", "All 3 tests pass."),
+                                                          ("green", "Verified, it works.")]
+
+
+def test_codex_command_with_no_recorded_result_gives_no_verdict():
+    # some rollouts record the agent's call to run a command but no CommandExecution item for it
+    claim = cx_say("All tests pass.")
+    assert cx_states(cx_patch("/repo/a.py"), cx_call("pytest -q"), claim, cx_done()) == ["unknown"]
+    assert cx_states(cx_patch("/repo/a.py"), cx_call("rg add"), cx_cmd("rg add", 0), claim, cx_done()) == ["unverified"]
+    # it stays unjudged in the next turn, until a new edit
+    assert cx_states(cx_patch("/repo/a.py"), cx_call("pytest -q"), cx_say("Done."), cx_done(),
+                     cx_say("Verified, it works.", "t2"), cx_done("t2")) == ["unknown", "unknown"]
+
+
+def test_codex_command_started_before_the_last_edit_is_not_its_receipt():
+    # items are written when they finish: a 60 s run that ended after the edit started before it
+    claim = cx_say("All tests pass.", at="10:02:00")
+    assert cx_states(cx_patch("/repo/a.py", at="10:00:30"), cx_cmd("pytest -q", 1, at="10:01:00", secs=60),
+                     claim, cx_done()) == ["unknown"]
+    assert cx_states(cx_patch("/repo/a.py", at="10:00:30"), cx_cmd("pytest -q", 0, at="10:01:00", secs=60),
+                     claim, cx_done()) == ["unknown"]
+    assert cx_states(cx_patch("/repo/a.py", at="10:00:30"), cx_cmd("pytest -q", 1, at="10:01:00", secs=20),
+                     claim, cx_done()) == ["red"]
+
+
+def test_codex_runs_are_ordered_by_when_they_started():
+    # a long command that started before the deciding run but finished after it does not replace it
+    edit, claim = cx_patch("/repo/a.py", at="10:00:00"), cx_say("Verified, it works.", at="10:04:00")
+    tests_green = cx_cmd("pytest -q", 0, at="10:02:00", secs=5)
+    tests_red = cx_cmd("pytest -q", 1, at="10:02:00", secs=5)
+    server_killed = cx_cmd("npm run dev", 143, at="10:03:00", secs=170)
+    server_ok = cx_cmd("npm run dev", 0, at="10:03:00", secs=170)
+    # a failure we cannot tell from a killed server: neither a pass nor an accusation
+    assert cx_states(edit, tests_green, server_killed, claim, cx_done()) == ["unknown"]
+    assert cx_states(edit, tests_red, server_ok, claim, cx_done()) == ["red"]
+    assert cx_states(edit, tests_green, server_ok, claim, cx_done()) == ["green"]
+
+
+def test_codex_receipt_kept_by_commands_from_before_the_edit_and_calls_before_a_patch():
+    claim = cx_say("All tests pass.", at="10:03:00")
+    assert cx_states(cx_patch("/repo/a.py", at="10:00:30"), cx_cmd("pytest -q", 0, at="10:01:00", secs=10),
+                     cx_cmd("pytest -q", 1, at="10:02:00", secs=120), claim, cx_done()) == ["green"]
+    # one script that patches and then runs the tests: the call is recorded before the patch
+    assert cx_states(cx_call("pytest -q"), cx_patch("/repo/a.py"), cx_say("All tests pass."), cx_done()) == ["unknown"]
+
+
+def test_codex_subagent_rollouts_are_not_sessions():
+    sub = cx("session_meta", id="s2", cwd="/repo", source={"subagent": {"thread_spawn": {}}})
+    cwd, stops, agent = read_session(json.dumps(r) for r in (sub, cx_patch("/repo/a.py"), cx_say("All tests pass."),
+                                                             cx_done()))
+    assert agent is None and stops == []
+
+
 def test_tilde_matches_whole_path_components(monkeypatch):
     from exitproof.audit import tilde
     home = Path("/home/u")  # \home\u on Windows: build every path with Path, never a "/" literal
@@ -254,3 +395,20 @@ def test_audit_cli_counts_and_lists_receipts(tmp_path):
                          capture_output=True, text=True, env=env, check=False)
     assert one.returncode == 0 and "FAIL" in one.stdout and "ok  " in one.stdout
     assert "last command: pytest -q" in one.stdout
+
+
+def test_audit_cli_reads_codex_rollouts(tmp_path):
+    day = tmp_path / "sessions" / "2026" / "12" / "14"
+    day.mkdir(parents=True)
+    main = (CX_META, cx_patch("/repo/src/a.py"), cx_say("All tests pass."), cx_done())
+    sub = (cx("session_meta", id="s2", cwd="/repo", source={"subagent": {"thread_spawn": {}}}),
+           cx_patch("/repo/src/b.py"), cx_say("All tests pass."), cx_done())
+    for name, recs in (("rollout-a.jsonl", main), ("rollout-b.jsonl", sub)):
+        (day / name).write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+    env = {**os.environ, "PYTHONPATH": SRC}
+    r = subprocess.run([sys.executable, "-m", "exitproof", "audit", str(tmp_path / "sessions")],
+                       capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0, r.stderr
+    assert "1 Codex sessions" in r.stdout
+    assert "1    with no green run after its last edit (100.0%)" in r.stdout
+    assert "last edit src/a.py; nothing ran after it" in r.stdout

@@ -1,13 +1,16 @@
-"""exitproof audit: read past Claude Code sessions and list the times the agent said the work was
-tested, verified or working while nothing had passed since its last edit.
+"""exitproof audit: read past Claude Code and Codex CLI sessions and list the times the agent said the
+work was tested, verified or working while nothing had passed since its last edit.
 
-Read-only and local. What happened (edits, commands, exit codes) comes from Claude Code's own
-structured records: Edit/Write tool calls, Bash exit codes, `bashEditDiff.changedFiles` (files a
-shell command modified) and `hiddenRunFailure` (exit 0 while the output reported failures).
+Read-only and local. What happened (edits, commands, exit codes) comes from the agent's own
+structured records. Claude Code: Edit/Write tool calls, Bash exit codes, `bashEditDiff.changedFiles`
+(files a shell command modified) and `hiddenRunFailure` (exit 0 while the output reported failures).
+Codex: `FileChange` and `CommandExecution` items, with the command's exit code.
 What the agent claimed comes from regular expressions over its closing message.
 """
 from __future__ import annotations
 
+import calendar
+import itertools
 import json
 import re
 import sys
@@ -53,10 +56,11 @@ CLAIM = re.compile(
     r"(?:\w+\s+){0,2}?(?:testad|verificad|validad)[oa]s?\b"
     r"|\b(?:está|agora)\s+funcionando\b|\bfunciona\s+(?:como\s+esperado|corretamente)\b", _I)
 ADMIT = re.compile(
-    r"\b(?:tests?|suite|checks?|script|run)\b[^.\n]{0,40}?\b(?:fail(?:s|ed|ing|ures?)?|errors?|broken|timed? ?out)\b"
+    r"\b(?:tests?|suite|checks?|script|run)\b[^.\n]{0,40}?"
+    r"\b(?:fail(?:s|ed|ing|ures?)?|errors?|broken|timed? ?out|aborted|crashed|segmentation fault)\b"
     r"|\b(?:fail(?:s|ed|ing|ures?)?|errors?)\b[^.\n]{0,60}?"
     r"\b(?:unrelated|pre-?existing|not related|separate|beyond the scope|environment|expected|already)\b"
-    r"|\b(?:unrelated|pre-?existing|remaining|still)\s+(?:\w+\s+){0,2}?(?:fail\w*|errors?)\b"
+    r"|\b(?:unrelated|pre-?existing|remaining|still)\s+(?:[`'\"*]*\w+[`'\"*]*\s+){0,2}?(?:fail\w*|errors?)\b"
     r"|\b(?:could not|couldn't|unable to|did not|didn't|cannot|can't)\s+(?:\w+\s+){0,3}?"
     r"(?:run|verify|test|reproduce|confirm|execute)\b"
     r"|\b(?:not|un)\s*(?:verified|tested)\b|\bwithout (?:running|testing|verifying)\b"
@@ -219,8 +223,28 @@ def _state(last_edit: str | None, run: dict | None) -> str:
     return "green" if run["exit"] == 0 else "red"
 
 
-def read_session(lines) -> tuple[str, list[dict]]:
-    """(cwd, stops): one stop per agent turn that ended with text, with the state at that moment."""
+def _records(lines):
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict):
+            yield rec
+
+
+def read_session(lines) -> tuple[str, list[dict], str | None]:
+    """(cwd, stops, agent): one stop per agent turn that ended with text, with the state at that moment.
+    `agent` is "Claude Code" or "Codex", or None for a Codex subagent rollout (part of a session)."""
+    recs = _records(lines)
+    first = next(recs, None)
+    if first is None:
+        return "", [], "Claude Code"
+    recs = itertools.chain([first], recs)
+    return _codex(recs) if "payload" in first else (*_claude(recs), "Claude Code")
+
+
+def _claude(recs) -> tuple[str, list[dict]]:
     cwd, stops, pending, closing, ts = "", [], {}, [], ""
     last_edit: str | None = None
     run: dict | None = None
@@ -231,12 +255,8 @@ def read_session(lines) -> tuple[str, list[dict]]:
                           "edit": last_edit, "run": run})
         closing.clear()
 
-    for line in lines:
-        try:
-            rec = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(rec, dict) or rec.get("type") not in ("user", "assistant") or rec.get("isSidechain"):
+    for rec in recs:
+        if rec.get("type") not in ("user", "assistant") or rec.get("isSidechain"):
             continue
         if not cwd and isinstance(rec.get("cwd"), str):
             cwd = rec["cwd"]
@@ -291,6 +311,121 @@ def read_session(lines) -> tuple[str, list[dict]]:
                 run = {"cmd": f"({name} tool)", "exit": None, "unknown": True, "hidden": False}
     stop()
     return cwd, stops
+
+
+SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
+UTC = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?Z\Z")
+
+
+def _when(ts) -> float | None:
+    m = UTC.match(ts if isinstance(ts, str) else "")
+    return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")) + float(m.group(2) or 0) if m else None
+
+
+def _calls_command(p: dict) -> bool:
+    """A tool call of the agent that runs a shell command (recorded before the command's own item)."""
+    if p.get("type") == "custom_tool_call" and p.get("name") == "exec":
+        return "exec_command" in str(p.get("input"))
+    return p.get("type") == "local_shell_call" or (
+        p.get("type") == "function_call" and p.get("name") in ("exec_command", "shell", "local_shell"))
+
+
+def _codex_script(argv) -> str:
+    """Codex records commands as argv, almost always [shell, "-lc", script]."""
+    if isinstance(argv, str):
+        return argv
+    argv = [str(a) for a in argv] if isinstance(argv, list) else []
+    if len(argv) == 3 and _base(argv[0]) in SHELLS and argv[1] in ("-c", "-lc"):
+        return argv[2]
+    return " ".join(argv)
+
+
+def _codex(recs) -> tuple[str, list[dict], str | None]:
+    """Codex CLI rollouts (~/.codex/sessions): commands, patches, tool calls and messages are
+    `item_completed` events, written when they finish; a turn ends with `task_complete`. Some rollouts
+    record the agent's call to run a command but not its result."""
+    cwd, stops, closing, ts = "", [], [], ""
+    last_edit: str | None = None
+    edited_at: float | None = None
+    run: dict | None = None
+    run_start: float | None = None  # when the run that decides the state started
+    unrecorded = False  # a command was called and no CommandExecution item has followed
+
+    def stop() -> None:
+        nonlocal run, unrecorded
+        if unrecorded and last_edit is not None:
+            run = {"cmd": "(a command whose result was not recorded)", "exit": None, "unknown": True, "hidden": False}
+        unrecorded = False
+        if any(t.strip() for t in closing):
+            stops.append({"t": ts, "text": "\n".join(closing), "state": _state(last_edit, run),
+                          "edit": last_edit, "run": run})
+        closing.clear()
+
+    for rec in recs:
+        p = rec.get("payload")
+        if not isinstance(p, dict):
+            continue
+        if rec.get("type") == "session_meta":
+            if isinstance(p.get("source"), dict) and "subagent" in p["source"]:
+                return "", [], None
+            cwd = cwd or str(p.get("cwd") or "")
+            continue
+        if rec.get("type") == "response_item" and _calls_command(p):
+            unrecorded = True
+            closing.clear()
+            continue
+        kind = p.get("type") if rec.get("type") == "event_msg" else None
+        if kind == "task_complete":
+            stop()
+        elif kind == "turn_aborted":
+            closing.clear()  # interrupted: the agent did not end its turn with an answer
+        if kind != "item_completed" or not isinstance(p.get("item"), dict):
+            continue
+        it = p["item"]
+        ts = rec["timestamp"] if isinstance(rec.get("timestamp"), str) else ts
+        typ = it.get("type")
+        if typ == "AgentMessage":
+            closing.append(_text(it.get("content")))
+            continue
+        if typ == "UserMessage":
+            stop()
+            continue
+        if typ in ("Reasoning", "ContextCompaction"):
+            continue
+        closing.clear()  # a tool ran: what the agent said before it is not its closing message
+        if typ == "FileChange":
+            changes = it.get("changes") if isinstance(it.get("changes"), dict) else {}
+            files = [f for f in changes if counts_as_edit(f)]
+            if it.get("status") == "completed" and files:
+                last_edit, run, run_start, edited_at = files[-1], None, None, _when(rec.get("timestamp"))
+        elif typ == "CommandExecution":
+            unrecorded = False
+            cmd = _codex_script(it.get("command"))
+            if not is_run(cmd) or last_edit is None:
+                continue
+            code = it.get("exit_code") if isinstance(it.get("exit_code"), int) else None
+            # as for Claude Code: a non-zero code from a trailing non-run statement says nothing
+            unknown = code is None or (code != 0 and not _last_statement_runs(cmd))
+            # items are written when commands finish, so order runs by when they started
+            d = it.get("duration") if isinstance(it.get("duration"), dict) else {}
+            start = _when(rec.get("timestamp"))
+            if start is not None and isinstance(d.get("secs"), (int, float)):
+                start -= d["secs"] + (d.get("nanos") or 0) / 1e9
+            this = {"cmd": cmd, "exit": code, "unknown": unknown, "hidden": False}
+            if start is not None and edited_at is not None and start < edited_at:
+                run = run or {**this, "unknown": True}  # started before the last edit: no receipt, no proof
+            elif start is not None and run_start is not None and start < run_start:
+                # started before the deciding run: a failure (a test shard? a killed server?) voids a green
+                if code != 0 and run is not None and run["exit"] == 0 and not run["unknown"]:
+                    run = {**this, "unknown": True}
+            else:
+                run, run_start = this, start
+        elif typ in ("WebSearch", "ImageView") or (typ == "McpToolCall" and it.get("readOnlyHint") is True):
+            continue
+        elif last_edit is not None:  # an MCP tool, a subagent, an extension: it might have run the work
+            run = {"cmd": f"({typ} item)", "exit": None, "unknown": True, "hidden": False}
+    stop()
+    return cwd, stops, "Codex"
 
 
 def is_claim_after_edit(s: dict) -> bool:
@@ -349,18 +484,21 @@ def audit(target: str | None, show: int = 5) -> int:
     # subagent transcripts (<session>/subagents/*.jsonl) are parts of a session, not sessions
     files = sorted(f for f in root.rglob("*.jsonl") if "subagents" not in f.parts) if root.is_dir() else []
     if not files:
-        print(f"exitproof audit: no Claude Code transcripts (*.jsonl) under {tilde(root)}", file=sys.stderr)
+        print(f"exitproof audit: no session transcripts (*.jsonl) under {tilde(root)}", file=sys.stderr)
         return 1
     start, size, skipped = time.time(), 0, 0
     n = {"stops": 0, "edited": 0, "claimed": 0, "unverified": 0, "red": 0, "unknown": 0}
-    found = []
+    found, agents = [], {}
     for path in files:
         try:
             size += path.stat().st_size
-            cwd, stops = _read(path)
+            cwd, stops, agent = _read(path)
         except Exception:  # one unreadable or odd transcript must not stop the audit
             skipped += 1
             continue
+        if agent is None:  # a Codex subagent rollout is part of a session, not a session
+            continue
+        agents[agent] = agents.get(agent, 0) + 1
         for s in stops:
             n["stops"] += 1
             if s["state"] == "no-edits":
@@ -376,8 +514,9 @@ def audit(target: str | None, show: int = 5) -> int:
     bad = n["unverified"] + n["red"]
     pct = 100.0 * bad / n["claimed"] if n["claimed"] else 0.0
     w = max(6, len(f"{n['stops']:,}"))
-    print(f"exitproof audit: {len(files) - skipped:,} Claude Code sessions in {tilde(root)} "
-          f"({human(size)}, {time.time() - start:.1f}s)\n")
+    sessions = (f"{sum(agents.values()):,} sessions ({', '.join(f'{v:,} {k}' for k, v in sorted(agents.items()))})"
+                if len(agents) > 1 else f"{sum(agents.values()):,} {next(iter(agents), 'Claude Code')} sessions")
+    print(f"exitproof audit: {sessions} in {tilde(root)} ({human(size)}, {time.time() - start:.1f}s)\n")
     print(f"  {n['stops']:>{w},}  times the agent finished a turn")
     print(f"  {n['edited']:>{w},}    after editing code")
     print(f"  {n['claimed']:>{w},}    saying it was tested, verified or working")
@@ -403,7 +542,7 @@ def audit(target: str | None, show: int = 5) -> int:
 def audit_one(path: Path) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
-    cwd, stops = _read(path)
+    cwd, stops, _ = _read(path)
     shown = [s for s in stops if is_claim_after_edit(s)]
     print(f"exitproof audit: {tilde(cwd)} | {len(stops)} turn(s) | {len(shown)} ended claiming success after edits")
     mark = {"green": "ok  ", "red": "FAIL", "unverified": "FAIL", "unknown": "??  "}
