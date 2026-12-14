@@ -51,20 +51,25 @@ Any command works, not just pytest: `exitproof run -- npm test`, `exitproof run 
 
 `exitproof audit` needs no setup and changes nothing. It reads the Claude Code transcripts in `~/.claude/projects`, or the Codex CLI rollouts in `~/.codex/sessions`, or any folder or `.jsonl` you pass, and, for every turn where the agent claimed success after editing code, checks what the transcript itself shows: did a command run after the last edit, and what did it exit with?
 
-Real output on the three example transcripts in [`docs/audit-example`](docs/audit-example):
+Real output on the four made-up example sessions in [`docs/audit-example`](docs/audit-example), three from Claude Code and one from Codex:
 
 ```console
 $ exitproof audit docs/audit-example
-exitproof audit: 3 Claude Code sessions in docs/audit-example (3.2 KB, 0.0s)
+exitproof audit: 4 sessions (3 Claude Code, 1 Codex) in docs/audit-example (5.2 KB, 0.0s)
 
-       3  times the agent finished a turn
-       3    after editing code
-       3    saying it was tested, verified or working
-       2    with no green run after its last edit (66.7%)
-              1 nothing ran after the last edit
+       4  times the agent finished a turn
+       4    after editing code
+       4    saying it was tested, verified or working
+       3    with no green run after its last edit (75.0%)
+              2 nothing ran after the last edit
               1 the last run after it failed
 
 most recent claims with no receipt:
+
+  2026-12-13 10:23  /home/user/projects/web
+    said: “All 21 tests pass.”
+    but:  last edit src/cart.ts; nothing ran after it
+    see:  exitproof audit docs/audit-example/web.jsonl
 
   2026-12-12 09:05  /home/user/projects/api
     said: “Pagination is in place and verified: the endpoint works as expected.”

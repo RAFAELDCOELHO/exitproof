@@ -441,3 +441,17 @@ def test_audit_cli_reads_codex_rollouts(tmp_path):
     assert "1 Codex sessions" in r.stdout
     assert "1    with no green run after its last edit (100.0%)" in r.stdout
     assert "last edit src/a.py; nothing ran after it" in r.stdout
+
+
+def test_readme_example_is_the_real_output():
+    import re
+    root = Path(SRC).parent
+    readme = (root / "README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    shown = re.search(r"```console\n\$ exitproof audit docs/audit-example\n(.*?)```", readme, re.S).group(1)
+    r = subprocess.run([sys.executable, "-m", "exitproof", "audit", "docs/audit-example"], cwd=root,
+                       capture_output=True, env={**os.environ, "PYTHONPATH": SRC, "PYTHONIOENCODING": "utf-8"},
+                       check=False)
+    real = r.stdout.decode("utf-8").replace("\r\n", "\n").replace("\\", "/")
+    def norm(text):
+        return re.sub(r", \d+\.\ds\)", ", T)", text)
+    assert r.returncode == 0 and norm(real) == norm(shown)
