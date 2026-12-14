@@ -356,6 +356,21 @@ def test_codex_receipt_kept_by_commands_from_before_the_edit_and_calls_before_a_
     assert cx_states(cx_call("pytest -q"), cx_patch("/repo/a.py"), cx_say("All tests pass."), cx_done()) == ["unknown"]
 
 
+def test_codex_malformed_records_are_skipped():
+    junk = [None, 1, "x", [], True]
+    broken = [cx("event_msg", payload=None), cx("response_item", type="custom_tool_call", name="exec", input=None)]
+    for v in junk:
+        broken += [cx_item(v), cx_item({"type": "AgentMessage", "content": v}),
+                   cx_item({"type": "FileChange", "status": "completed", "changes": v}),
+                   {"timestamp": v, "type": "event_msg", "payload": {"type": "item_completed", "item": v}}]
+    done = (cx_say("All tests pass."), cx_done())
+    assert cx_states(cx_patch("/repo/a.py"), *broken, *done) == ["unverified"]
+    # an item of an unknown kind, or a command with no usable exit code, may have run the work
+    assert cx_states(cx_patch("/repo/a.py"), cx_item({"type": "x"}), *done) == ["unknown"]
+    odd_cmd = {"type": "CommandExecution", "command": "pytest", "exit_code": "0", "duration": "5s"}
+    assert cx_states(cx_patch("/repo/a.py"), cx_item(odd_cmd), *done) == ["unknown"]
+
+
 def test_codex_subagent_rollouts_are_not_sessions():
     sub = cx("session_meta", id="s2", cwd="/repo", source={"subagent": {"thread_spawn": {}}})
     cwd, stops, agent = read_session(json.dumps(r) for r in (sub, cx_patch("/repo/a.py"), cx_say("All tests pass."),
