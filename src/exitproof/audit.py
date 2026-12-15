@@ -348,7 +348,8 @@ def _codex_script(argv) -> str:
 def _codex(recs) -> tuple[str, list[dict], str | None]:
     """Codex CLI rollouts (~/.codex/sessions): commands, patches, tool calls and messages are
     `item_completed` events, written when they finish; a turn ends with `task_complete`. Some rollouts
-    record the agent's call to run a command but not its result."""
+    record the agent's call to run a command but not its result. Only paginated-history rollouts have
+    these items: a legacy one (`history_mode` "legacy" or absent) yields no turns."""
     cwd, stops, closing, ts = "", [], [], ""
     last_edit: str | None = None
     edited_at: float | None = None

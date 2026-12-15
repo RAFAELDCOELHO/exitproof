@@ -392,6 +392,19 @@ def test_codex_subagent_rollouts_are_not_sessions():
     assert agent is None and stops == []
 
 
+def test_codex_legacy_rollouts_yield_no_turns():
+    # Codex writes `item_completed` only in paginated-history rollouts (codex-rs/rollout/src/policy.rs);
+    # a legacy one keeps the older events, which audit does not read: no turn is judged, so none is accused
+    meta = cx("session_meta", id="s", cwd="/repo", source="exec", cli_version="0.143.0", history_mode="legacy")
+    legacy = (meta, cx("event_msg", type="user_message", message="fix it"),
+              cx("event_msg", type="patch_apply_end", call_id="p", success=True, changes={"/repo/a.py": {}}),
+              cx("response_item", type="function_call", name="exec_command", call_id="c",
+                 arguments=json.dumps({"cmd": "pytest -q"})),
+              cx("response_item", type="function_call_output", call_id="c", output="Process exited with code 0"),
+              cx("event_msg", type="agent_message", message="All tests pass."), cx_done())
+    assert read_session(json.dumps(r) for r in legacy) == ("/repo", [], "Codex")
+
+
 def test_tilde_matches_whole_path_components(monkeypatch):
     from exitproof.audit import tilde
     home = Path("/home/u")  # \home\u on Windows: build every path with Path, never a "/" literal
