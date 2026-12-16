@@ -300,6 +300,17 @@ def test_codex_other_tools_after_the_edit_give_no_verdict():
     assert cx_states(cx_patch("/repo/a.py"), cx_item({"type": "WebSearch", "id": "w"}), *done) == ["unverified"]
 
 
+def test_codex_reasoning_and_compaction_are_not_tools():
+    # Codex records its reasoning and context compactions as items too (shapes from real rollouts):
+    # they run nothing and do not end what the agent was saying
+    claim, done = cx_say("All tests pass."), cx_done()
+    for item in ({"type": "Reasoning", "id": "r", "raw_content": [], "summary_text": []},
+                 {"type": "ContextCompaction", "id": "k"}):
+        assert cx_states(cx_patch("/repo/a.py"), cx_item(item), claim, done) == ["unverified"], item
+        assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", 0), cx_item(item), claim, done) == ["green"], item
+        assert cx_states(cx_patch("/repo/a.py"), cx_cmd("pytest -q", 0), claim, cx_item(item), done) == ["green"], item
+
+
 def test_codex_closing_text_turns_and_aborts():
     # only messages after the turn's last tool count; the state carries into the next turn;
     # an interrupted turn did not end with an answer
