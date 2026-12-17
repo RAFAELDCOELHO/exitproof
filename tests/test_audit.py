@@ -79,6 +79,7 @@ def test_admissions(text):
     'out="$(pytest -q 2>&1)"; echo "$out" | tail -3',
     "for t in a b; do pytest -k $t; done",
     "cat > t.py <<'EOF'\nx = 1\nEOF\npytest -q t.py",
+    "npx -y vitest run",
 ])
 def test_runs(cmd):
     assert is_run(cmd)
@@ -93,7 +94,7 @@ def test_runs(cmd):
     "# a note\ncat x",
     "grep -rn foo \\\n  src/ tests/",
     "for f in a b; do grep x $f; done",
-    "command -v pytest",
+    "command -v pytest", "node -v", "node --version", "python -V", "python3 --version",
     "xargs -n1 echo < list",
     'grep -n x d.py | head -4; n=$(grep -n "x = " d.py | head -1 | cut -d: -f1); sed -n "$((n-4)),$((n+3))p" d.py',
     "cat > check.py <<'EOF'\nimport os\nrun_everything()\nEOF",  # a heredoc body is not a command
