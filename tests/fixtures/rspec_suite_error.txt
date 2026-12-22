@@ -1,0 +1,12 @@
+
+An error occurred in a `before(:suite)` hook.
+Failure/Error: config.before(:suite) { raise "setup failed" }
+
+RuntimeError:
+  setup failed
+# ./spec/setup_spec.rb:2:in `block (2 levels) in <top (required)>'
+
+
+Finished in 0.0206 seconds (files took 0.10808 seconds to load)
+0 examples, 0 failures, 1 error occurred outside of examples
+

@@ -1,0 +1,15 @@
+....**
+
+Pending: (Failures listed here are expected and do not affect your suite's status)
+
+  1) arithmetic raises to a power
+     # Temporarily skipped with xit
+     # ./spec/arithmetic_spec.rb:6
+
+  2) arithmetic takes the remainder
+     # Temporarily skipped with xit
+     # ./spec/arithmetic_spec.rb:7
+
+Finished in 0.00243 seconds (files took 0.0621 seconds to load)
+6 examples, 0 failures, 2 pending
+

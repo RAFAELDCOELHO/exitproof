@@ -86,6 +86,10 @@ DOTNET = re.compile(
     r"\s+Skipped:\s+(\d+),\s+Total:\s+\d+(?:,|$)"
 )
 GO = re.compile(r"^\s*--- (PASS|FAIL|SKIP):")
+RSPEC = re.compile(
+    r"(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?"
+    r"(?:, (\d+) errors? occurred outside of examples)?"
+)
 RAN = re.compile(r"^Ran (\d+) tests? in ")
 UNITTEST = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
 # bun test ("3 pass" / "1 fail" / "2 skip") and mocha ("3 passing (5ms)" / "1 failing" / "2 pending"), one per line
@@ -131,6 +135,11 @@ class Counts:
         if m:
             self.tally = self.tally or _zero()
             self.tally[TALLY_KEY.get(m[2], "skipped")] += int(m[1])
+            return
+        m = RSPEC.fullmatch(line)
+        if m:
+            total, failed, skipped, errors = (int(n or 0) for n in m.groups())
+            self.generic = {"passed": total - failed - skipped, "failed": failed, "skipped": skipped, "errors": errors}
             return
         m = RAN.match(line)
         if m:

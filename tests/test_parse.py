@@ -7,7 +7,7 @@ values below come from those projects, not from the parser:
   green = 3 passing, 2 skipped/ignored tests
   empty = pytest with a test file that defines no tests
 Runners: pytest 8, python -m unittest -v, cargo test, jest, vitest run, bun test, mocha 10, go test -v,
-and dotnet test with VSTest.
+RSpec 3, and dotnet test with VSTest.
 """
 from pathlib import Path
 
@@ -29,6 +29,8 @@ CASES += [("bun_red", RED), ("bun_green", GREEN4), ("mocha_red", RED), ("mocha_g
           ("go_red", RED), ("go_green", GREEN4)]  # go test -v, go 1.x
 CASES += [("dotnet_red", RED), ("dotnet_green", GREEN4),
           ("dotnet_empty", ZERO), ("dotnet_nodiscovery", ZERO)]
+CASES += [("rspec_red", RED), ("rspec_green", GREEN4),
+          ("rspec_suite_error", {**ZERO, "errors": 1}), ("rspec_suite_errors", {**ZERO, "errors": 2})]
 
 
 def parse(name: str):
