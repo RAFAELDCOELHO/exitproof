@@ -1,0 +1,30 @@
+...F**
+
+Pending: (Failures listed here are expected and do not affect your suite's status)
+
+  1) arithmetic raises to a power
+     # Temporarily skipped with xit
+     # ./spec/arithmetic_spec.rb:6
+
+  2) arithmetic takes the remainder
+     # Temporarily skipped with xit
+     # ./spec/arithmetic_spec.rb:7
+
+Failures:
+
+  1) arithmetic divides
+     Failure/Error: it("divides") { expect(8 / 2).to eq(5) }
+
+       expected: 5
+            got: 4
+
+       (compared using ==)
+     # ./spec/arithmetic_spec.rb:5:in `block (2 levels) in <top (required)>'
+
+Finished in 0.00548 seconds (files took 0.05614 seconds to load)
+6 examples, 1 failure, 2 pending
+
+Failed examples:
+
+rspec ./spec/arithmetic_spec.rb:5 # arithmetic divides
+

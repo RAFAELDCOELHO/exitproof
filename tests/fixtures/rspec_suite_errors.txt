@@ -1,0 +1,19 @@
+
+An error occurred in a `before(:suite)` hook.
+Failure/Error: config.before(:suite) { raise "setup failed" }
+
+RuntimeError:
+  setup failed
+# ./spec/setup_spec.rb:2:in `block (2 levels) in <top (required)>'
+
+An error occurred in an `after(:suite)` hook.
+Failure/Error: config.after(:suite) { raise "cleanup failed" }
+
+RuntimeError:
+  cleanup failed
+# ./spec/setup_spec.rb:3:in `block (2 levels) in <top (required)>'
+
+
+Finished in 0.01645 seconds (files took 0.08701 seconds to load)
+0 examples, 0 failures, 2 errors occurred outside of examples
+
