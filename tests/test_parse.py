@@ -52,3 +52,15 @@ def test_dotnet_sums_test_assembly_summaries():
         for line in (FIX / f"{name}.txt").read_text(encoding="utf-8").splitlines():
             counts.feed(line)
     assert counts.result() == {"passed": 7, "failed": 1, "skipped": 4, "errors": 0}
+
+
+@pytest.mark.parametrize("line,expected", [
+    # RSpec drops the plural for one and leaves out "pending" when there is none
+    ("1 example, 0 failures", {**ZERO, "passed": 1}),
+    ("1 example, 1 failure", {**ZERO, "failed": 1}),
+    ("1 example, 0 failures, 1 pending", {**ZERO, "skipped": 1}),
+])
+def test_rspec_single_example_summary(line, expected):
+    counts = Counts()
+    counts.feed(line + "\n")
+    assert counts.result() == expected
