@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 __version__ = "0.5.0"
@@ -90,6 +91,15 @@ RSPEC = re.compile(
     r"(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?"
     r"(?:, (\d+) errors? occurred outside of examples)?"
 )
+PHPUNIT_BANNER = re.compile(r"PHPUnit (\d+)\.\d+\.\d+[^ ]* by Sebastian Bergmann(?: and contributors)?\.")
+PHPUNIT_PROGRESS = re.compile(r"([.FEWSIRDN]+) +([1-9]\d*) / +([1-9]\d*) \( *[0-9]{1,3}%\)")
+PHPUNIT_OK = re.compile(r"OK \((\d+) tests?, \d+ assertions?\)")
+PHPUNIT = re.compile(
+    r"Tests: (\d+), Assertions: \d+(?:, Errors: (\d+))?(?:, Failures: (\d+))?"
+    r"(?:, PHPUnit Warnings: \d+)?(?:, Warnings: (\d+))?(?:, Deprecations: \d+)?"
+    r"(?:, PHPUnit Deprecations: \d+)?(?:, PHPUnit Notices: \d+)?(?:, Notices: \d+)?"
+    r"(?:, Skipped: (\d+))?(?:, Incomplete: (\d+))?(?:, Risky: (\d+))?\."
+)
 RAN = re.compile(r"^Ran (\d+) tests? in ")
 UNITTEST = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
 # bun test ("3 pass" / "1 fail" / "2 skip") and mocha ("3 passing (5ms)" / "1 failing" / "2 pending"), one per line
@@ -107,6 +117,10 @@ class Counts:
     def __init__(self) -> None:
         self.cargo = self.go = self.generic = self.unittest = self.tally = None
         self.dotnet = None
+        self.phpunit_version: int | None = None
+        self.phpunit_progress: Counter | None = None
+        self.phpunit_total: int | None = None
+        self.phpunit_done = False
         self.ran: int | None = None
 
     def feed(self, line: str) -> None:
@@ -140,6 +154,61 @@ class Counts:
         if m:
             total, failed, skipped, errors = (int(n or 0) for n in m.groups())
             self.generic = {"passed": total - failed - skipped, "failed": failed, "skipped": skipped, "errors": errors}
+            return
+        m = PHPUNIT_BANNER.fullmatch(line)
+        if m:
+            self.phpunit_version = int(m[1])
+            self.phpunit_progress = Counter()
+            self.phpunit_total = None
+            self.phpunit_done = False
+            return
+        if self.phpunit_version is not None:
+            if line == "No tests executed!":
+                self.generic = _zero()
+                return
+            if line.startswith("Time: "):
+                self.phpunit_done = True
+            m = PHPUNIT_PROGRESS.fullmatch(line)
+            if m and not self.phpunit_done and self.phpunit_progress is not None:
+                marks, run, total = m[1], int(m[2]), int(m[3])
+                if (self.phpunit_total in (None, total) and run <= total
+                        and run == sum(self.phpunit_progress.values()) + len(marks)):
+                    self.phpunit_total = total
+                    self.phpunit_progress.update(marks)
+                else:
+                    self.phpunit_progress = None  # not a continuous, numbered progress stream
+                return
+        m = PHPUNIT_OK.fullmatch(line)
+        if m:
+            self.generic = {**_zero(), "passed": int(m[1])}
+            return
+        m = PHPUNIT.fullmatch(line)
+        if m:
+            total, errors, failed, warnings, skipped, incomplete, risky = (int(n or 0) for n in m.groups())
+            # PHPUnit 9 warnings were separate test outcomes, unlike newer diagnostic counts.
+            self.generic = None
+            if warnings and (self.phpunit_version or 0) < 10:
+                return
+            progress = self.phpunit_progress or Counter()
+            if self.phpunit_total == total == sum(progress.values()):
+                if [progress[k] for k in "EFR"] != [errors, failed, risky]:
+                    return  # summary events can overlap, or count a failed class instead of tests
+                missing_s, missing_i = skipped - progress["S"], incomplete - progress["I"]
+                if missing_s or missing_i:
+                    # Modern diagnostics can hide S/I marks even though the summary counts them.
+                    # With no errors/failures/risky outcomes there is nothing for S/I to overlap.
+                    if ((self.phpunit_version or 0) < 10 or errors or failed or risky
+                            or min(missing_s, missing_i) < 0
+                            or missing_s + missing_i > sum(progress[k] for k in "WDN")):
+                        return
+            elif errors or failed or risky or (skipped and incomplete):
+                return  # cannot infer disjoint outcomes without matching per-test progress
+            skipped += incomplete
+            passed = total - errors - failed - skipped - risky
+            # Risky tests aren't passes, but the receipt has no separate field for them.
+            # Avoid a misleading "ran 0 tests" warning if they were the only executed outcomes.
+            if passed >= 0 and (not risky or passed + failed + errors):
+                self.generic = {"passed": passed, "failed": failed, "skipped": skipped, "errors": errors}
             return
         m = RAN.match(line)
         if m:

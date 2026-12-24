@@ -1,0 +1,17 @@
+PHPUnit 12.5.50 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.4.28
+
+FFF                                                                 3 / 3 (100%)
+
+Time: 00:00, Memory: 28.31 MB
+
+There was 1 failure:
+
+1) ClassFailTest
+Failed asserting that false is true.
+
+/home/user/proj/ClassFailTest.php:4
+
+FAILURES!
+Tests: 3, Assertions: 0, Failures: 1.
