@@ -1,0 +1,17 @@
+PHPUnit 12.5.50 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.4.28
+
+...FSS                                                              6 / 6 (100%)
+
+Time: 00:00.001, Memory: 28.31 MB
+
+There was 1 failure:
+
+1) ArithmeticTest::testDivision
+Failed asserting that 4 is identical to 5.
+
+/home/user/proj/ArithmeticTest.php:10
+
+FAILURES!
+Tests: 6, Assertions: 4, Failures: 1, Skipped: 2.
